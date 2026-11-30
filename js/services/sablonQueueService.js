@@ -316,16 +316,32 @@
       }
       if (!Array.isArray(order.fileDesigns) || order.fileDesigns.length === 0) return;
 
-      var targetQty = Number(order.jumlahProduk) || 0;
-      var sides = Array.isArray(order.namaSisi) ? order.namaSisi : [];
-      if (targetQty > 0 && sides.length > 0) {
+      var sideTargets =
+        global.ZcpPesananService &&
+        typeof global.ZcpPesananService.getOrderSideTargets === 'function'
+          ? global.ZcpPesananService.getOrderSideTargets(order)
+          : [];
+      if (sideTargets.length > 0) {
         var orderTotals = completedMap[order.id] || {};
-        var allSidesComplete = sides.every(function (side) {
-          return (Number(orderTotals[side]) || 0) >= targetQty;
+        var allSidesComplete = sideTargets.every(function (t) {
+          return t.targetQty > 0 && (Number(orderTotals[t.progressKey]) || 0) >= t.targetQty;
         });
         if (allSidesComplete) {
           skippedFullCount += 1;
           return;
+        }
+      } else {
+        var targetQty = Number(order.jumlahProduk) || 0;
+        var sides = Array.isArray(order.namaSisi) ? order.namaSisi : [];
+        if (targetQty > 0 && sides.length > 0) {
+          var legacyTotals = completedMap[order.id] || {};
+          var allLegacyComplete = sides.every(function (side) {
+            return (Number(legacyTotals[side]) || 0) >= targetQty;
+          });
+          if (allLegacyComplete) {
+            skippedFullCount += 1;
+            return;
+          }
         }
       }
 

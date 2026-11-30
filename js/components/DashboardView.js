@@ -87,13 +87,33 @@
       },
       produkStats: function () {
         var map = {};
+        var getItems =
+          global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems
+            ? global.ZcpPesananService.getOrderProdukItems
+            : null;
         this.pesananList.forEach(function (o) {
-          var name = o.namaProduk || 'Lainnya';
-          if (!map[name]) {
-            map[name] = { name: name, count: 0, pcs: 0 };
+          var items = getItems ? getItems(o) : [];
+          if (!items.length) {
+            var legacyName = o.namaProduk || 'Lainnya';
+            if (!map[legacyName]) {
+              map[legacyName] = { name: legacyName, count: 0, pcs: 0 };
+            }
+            map[legacyName].count += 1;
+            map[legacyName].pcs += Number(o.jumlahProduk) || 0;
+            return;
           }
-          map[name].count += 1;
-          map[name].pcs += Number(o.jumlahProduk) || 0;
+          var seenOrdersForProd = {};
+          items.forEach(function (it) {
+            var name = it.namaProduk || 'Lainnya';
+            if (!map[name]) {
+              map[name] = { name: name, count: 0, pcs: 0 };
+            }
+            if (!seenOrdersForProd[name]) {
+              seenOrdersForProd[name] = true;
+              map[name].count += 1;
+            }
+            map[name].pcs += Number(it.jumlahProduk) || 0;
+          });
         });
         var rows = Object.keys(map)
           .map(function (k) {
@@ -136,6 +156,22 @@
       },
       recentOrders: function () {
         return this.pesananList.slice(0, 6);
+      }
+    },
+    methods: {
+      getOrderProdukItems: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems) {
+          return global.ZcpPesananService.getOrderProdukItems(order);
+        }
+        return order && order.namaProduk
+          ? [
+              {
+                namaProduk: order.namaProduk,
+                jumlahProduk: Number(order.jumlahProduk) || 0,
+                namaSisi: Array.isArray(order.namaSisi) ? order.namaSisi : []
+              }
+            ]
+          : [];
       }
     },
     template: `
@@ -316,12 +352,24 @@
                   <tr v-for="order in recentOrders" :key="order.id">
                     <td data-label="Pemesan" style="font-weight: 600;">{{ order.namaPemesan }}</td>
                     <td class="sisi-cell" data-label="Produk & Sisi">
-                      <div style="font-weight: 600; margin-bottom: 4px;">{{ order.namaProduk }}</div>
-                      <div class="chips-wrap">
-                        <span v-for="(sisi, sIdx) in order.namaSisi" :key="sIdx" class="chip">
-                          {{ sisi }}
-                        </span>
-                      </div>
+                      <template v-if="getOrderProdukItems(order).length <= 1">
+                        <div style="font-weight: 600; margin-bottom: 4px;">{{ order.namaProduk }}</div>
+                        <div class="chips-wrap">
+                          <span v-for="(sisi, sIdx) in order.namaSisi" :key="sIdx" class="chip">
+                            {{ sisi }}
+                          </span>
+                        </div>
+                      </template>
+                      <template v-else>
+                        <div
+                          v-for="(it, idx) in getOrderProdukItems(order)"
+                          :key="it.itemId || idx"
+                          style="margin-bottom: 4px;"
+                        >
+                          <strong>#{{ idx + 1 }} {{ it.namaProduk }}</strong>
+                          <span class="form-hint">({{ it.jumlahProduk }} pcs • {{ it.namaSisi.length }} sisi)</span>
+                        </div>
+                      </template>
                     </td>
                     <td data-label="Jumlah">
                       <span class="badge-count">{{ order.jumlahProduk }} pcs</span>

@@ -173,11 +173,22 @@
         var q = (block.searchText || '').trim().toLowerCase();
         if (!q) return this.sortedPesananOptions;
         return this.sortedPesananOptions.filter(function (order) {
+          var items =
+            global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems
+              ? global.ZcpPesananService.getOrderProdukItems(order)
+              : [];
+          var matchItem = items.some(function (it) {
+            return (
+              (it.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
+              (it.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1
+            );
+          });
           return (
             (order.namaPemesan || '').toLowerCase().indexOf(q) !== -1 ||
             (order.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
             (order.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1 ||
-            (order.namaExpedisi || '').toLowerCase().indexOf(q) !== -1
+            (order.namaExpedisi || '').toLowerCase().indexOf(q) !== -1 ||
+            matchItem
           );
         });
       },
@@ -312,8 +323,11 @@
         return inputVal * this.getDraftMultiplier(draft);
       },
       getSlotTargetTotal: function (order, slot) {
-        var base = Number(order && order.jumlahProduk) || 0;
-        var countSides = Math.max(1, (slot.sides || []).length);
+        var base =
+          slot && Number(slot.targetQty) > 0
+            ? Number(slot.targetQty)
+            : Number(order && order.jumlahProduk) || 0;
+        var countSides = Math.max(1, (slot && slot.sides ? slot.sides : []).length);
         return base * countSides;
       },
       getSlotOverAmount: function (draft, block, order, slot) {

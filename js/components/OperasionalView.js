@@ -55,6 +55,10 @@
       defaultPageSize: {
         type: [Number, String],
         default: 10
+      },
+      showCompletedInOperasional: {
+        type: Boolean,
+        default: true
       }
     },
     emits: ['notify', 'request-confirm', 'go-pesanan', 'load-more'],
@@ -90,6 +94,12 @@
       defaultPageSize: function (val) {
         this.localPageSize = val;
         this.currentPage = 1;
+      },
+      showCompletedInOperasional: function (val) {
+        this.currentPage = 1;
+        if (!val && this.statusFilter === 'done') {
+          this.statusFilter = 'all';
+        }
       },
       searchQuery: function () {
         this.currentPage = 1;
@@ -192,11 +202,12 @@
         });
         var self = this;
         this.pesananList.forEach(function (o) {
-          var kName = self.resolveOrderKategoriName(o);
-          if (kName && !map[kName]) {
-            map[kName] = true;
-            names.push(kName);
-          }
+          self.getOrderKategoriNames(o).forEach(function (kName) {
+            if (kName && !map[kName]) {
+              map[kName] = true;
+              names.push(kName);
+            }
+          });
         });
         return names.sort();
       },
@@ -245,8 +256,10 @@
         var self = this;
 
         return this.pesananList.filter(function (order) {
+          if (!self.showCompletedInOperasional && order.statusSelesai) return false;
           var deadlineStatus = global.ZcpPesananService.getDeadlineStatus(order);
-          var katName = self.resolveOrderKategoriName(order);
+          var items = self.getOrderProdukItems(order);
+          var katNames = self.getOrderKategoriNames(order);
           var shopeeName = self.resolveOrderStatusShopeeName(order);
 
           if (filter === 'active' && order.statusSelesai) return false;
@@ -255,7 +268,7 @@
           if (filter === 'unscheduled' && (order.statusSelesai || deadlineStatus !== 'unscheduled')) {
             return false;
           }
-          if (katFilter && katName !== katFilter) return false;
+          if (katFilter && katNames.indexOf(katFilter) === -1) return false;
           if (asal && order.namaAsalPesanan !== asal) return false;
           if (shopeeFilter === '__empty__' && shopeeName) return false;
           if (shopeeFilter && shopeeFilter !== '__empty__' && shopeeName !== shopeeFilter) {
@@ -264,15 +277,32 @@
 
           if (!q) return true;
           var matchPemesan = (order.namaPemesan || '').toLowerCase().indexOf(q) !== -1;
-          var matchProduk = (order.namaProduk || '').toLowerCase().indexOf(q) !== -1;
-          var matchKategori = katName.toLowerCase().indexOf(q) !== -1;
+          var matchProduk =
+            (order.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
+            items.some(function (it) {
+              return (
+                (it.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
+                (it.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1
+              );
+            });
+          var matchKategori = katNames.some(function (kName) {
+            return kName.toLowerCase().indexOf(q) !== -1;
+          });
           var matchShopee = shopeeName.toLowerCase().indexOf(q) !== -1;
           var matchAsal = (order.namaAsalPesanan || '').toLowerCase().indexOf(q) !== -1;
           var matchExpedisi = (order.namaExpedisi || '').toLowerCase().indexOf(q) !== -1;
           var matchSisi =
-            Array.isArray(order.namaSisi) &&
-            order.namaSisi.some(function (s) {
-              return String(s).toLowerCase().indexOf(q) !== -1;
+            (Array.isArray(order.namaSisi) &&
+              order.namaSisi.some(function (s) {
+                return String(s).toLowerCase().indexOf(q) !== -1;
+              })) ||
+            items.some(function (it) {
+              return (
+                Array.isArray(it.namaSisi) &&
+                it.namaSisi.some(function (s) {
+                  return String(s).toLowerCase().indexOf(q) !== -1;
+                })
+              );
             });
 
           return (
@@ -347,24 +377,58 @@
           return Boolean(selectedMap[o.id]);
         });
       },
+      kontribusiModalItems: function () {
+        return this.getOrderProdukItems(this.kontribusiModal.order);
+      },
+      kontribusiModalIsMulti: function () {
+        return this.kontribusiModalItems.length > 1;
+      },
       kontribusiDraftTotal: function () {
+        var self = this;
         return (this.kontribusiModal.rows || []).reduce(function (sum, r) {
-          return sum + Math.max(0, parseInt(r.qty, 10) || 0);
+          return sum + self.getModalRowQty(r);
         }, 0);
+      },
+      kontribusiPerItemSummary: function () {
+        var self = this;
+        return this.kontribusiModalItems.map(function (it, idx) {
+          var key = it.itemId || 'item_' + (idx + 1);
+          var sum = (self.kontribusiModal.rows || []).reduce(function (acc, r) {
+            return acc + Math.max(0, parseInt(r.itemQtys && r.itemQtys[key], 10) || 0);
+          }, 0);
+          var target = Number(it.jumlahProduk) || 0;
+          return {
+            itemId: key,
+            namaProduk: it.namaProduk,
+            namaTemplateSisi: it.namaTemplateSisi,
+            sisiCount: Array.isArray(it.namaSisi) ? it.namaSisi.length : 0,
+            draft: sum,
+            target: target,
+            exceeds: sum > target
+          };
+        });
       },
       kontribusiModalExceeds: function () {
         var target = Number(this.kontribusiModal.order && this.kontribusiModal.order.jumlahProduk) || 0;
-        return this.kontribusiDraftTotal > target;
+        if (this.kontribusiDraftTotal > target) return true;
+        if (this.kontribusiModalIsMulti) {
+          return this.kontribusiPerItemSummary.some(function (it) {
+            return it.exceeds;
+          });
+        }
+        return false;
       },
       kontribusiModalSisiCount: function () {
         return this.getOrderSisiCount(this.kontribusiModal.order);
       },
       kontribusiModalTargetSisi: function () {
-        var target = Number(this.kontribusiModal.order && this.kontribusiModal.order.jumlahProduk) || 0;
-        return target * this.kontribusiModalSisiCount;
+        return this.getOrderTotalSisi(this.kontribusiModal.order);
       },
       kontribusiDraftTotalSisi: function () {
-        return this.kontribusiDraftTotal * this.kontribusiModalSisiCount;
+        var self = this;
+        return (this.kontribusiModal.rows || []).reduce(function (sum, r) {
+          return sum + self.getModalRowSisi(r);
+        }, 0);
       }
     },
     methods: {
@@ -570,11 +634,34 @@
         return fallbackName || '';
       },
       resolveOrderKategoriName: function (order) {
-        if (!order) return '';
+        return this.getOrderKategoriNames(order)[0] || '';
+      },
+      getOrderProdukItems: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems) {
+          return global.ZcpPesananService.getOrderProdukItems(order);
+        }
+        return order && order.namaProduk
+          ? [
+              {
+                itemId: 'item_1',
+                produkId: order.produkId || '',
+                namaProduk: order.namaProduk || '',
+                kategoriId: order.kategoriId || '',
+                namaKategori: order.namaKategori || '',
+                templateSisiId: order.templateSisiId || '',
+                namaTemplateSisi: order.namaTemplateSisi || '',
+                namaSisi: Array.isArray(order.namaSisi) ? order.namaSisi : [],
+                jumlahProduk: Number(order.jumlahProduk) || 0
+              }
+            ]
+          : [];
+      },
+      resolveItemKategoriName: function (item, order) {
+        if (!item) return '';
         var matchedProd = null;
         for (var i = 0; i < this.produkList.length; i++) {
           var p = this.produkList[i];
-          if ((order.produkId && p.id === order.produkId) || (order.namaProduk && p.namaProduk === order.namaProduk)) {
+          if ((item.produkId && p.id === item.produkId) || (item.namaProduk && p.namaProduk === item.namaProduk)) {
             matchedProd = p;
             break;
           }
@@ -583,7 +670,68 @@
           var fromProd = this.resolveKategoriByIdOrName(matchedProd.kategoriId, matchedProd.namaKategori);
           if (fromProd) return fromProd;
         }
-        return this.resolveKategoriByIdOrName(order.kategoriId, order.namaKategori);
+        return this.resolveKategoriByIdOrName(
+          item.kategoriId || (order && order.kategoriId),
+          item.namaKategori || (order && order.namaKategori)
+        );
+      },
+      getOrderKategoriNames: function (order) {
+        var self = this;
+        var seen = {};
+        var list = [];
+        this.getOrderProdukItems(order).forEach(function (item) {
+          var kName = self.resolveItemKategoriName(item, order);
+          if (kName && !seen[kName]) {
+            seen[kName] = true;
+            list.push(kName);
+          }
+        });
+        return list;
+      },
+      getOrderTotalQty: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderTotalQty) {
+          return global.ZcpPesananService.getOrderTotalQty(order);
+        }
+        return Number(order && order.jumlahProduk) || 0;
+      },
+      getOrderTotalSisi: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderTotalSisi) {
+          return global.ZcpPesananService.getOrderTotalSisi(order);
+        }
+        var sides = Array.isArray(order && order.namaSisi) ? order.namaSisi.length : 0;
+        return (Number(order && order.jumlahProduk) || 0) * sides;
+      },
+      getKontribusiEntrySisi: function (order, entry) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getKontribusiEntrySisi) {
+          return global.ZcpPesananService.getKontribusiEntrySisi(order, entry);
+        }
+        return (Number(entry && entry.qty) || 0) * this.getOrderSisiCount(order);
+      },
+      getItemSideProgressKey: function (order, item, itemIdx, sisi) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getItemSideProgressKey) {
+          return global.ZcpPesananService.getItemSideProgressKey(order, item, itemIdx, sisi);
+        }
+        return sisi;
+      },
+      getItemSideDoneCount: function (order, item, itemIdx, sisi) {
+        var target = Number(item && item.jumlahProduk) || 0;
+        if (order && order.anggapSablonSelesai) {
+          return target;
+        }
+        var items = this.getOrderProdukItems(order);
+        var key = this.getItemSideProgressKey(items, item, itemIdx, sisi);
+        if (this.sablonList && this.sablonList.length > 0) {
+          var fromSablon = this.completedSablonTotals[order.id];
+          if (fromSablon) {
+            if (fromSablon[key] !== undefined) return Number(fromSablon[key]) || 0;
+            if (items.length <= 1 && fromSablon[sisi] !== undefined) return Number(fromSablon[sisi]) || 0;
+          }
+          return 0;
+        }
+        var prog = order && order.sisiProgress ? order.sisiProgress : {};
+        if (prog[key] !== undefined) return Number(prog[key]) || 0;
+        if (items.length <= 1 && prog[sisi] !== undefined) return Number(prog[sisi]) || 0;
+        return 0;
       },
       getSideDoneCount: function (order, sisi) {
         if (order && order.anggapSablonSelesai) {
@@ -605,11 +753,46 @@
       getKontribusiTotal: function (order) {
         return Number(order && order.kontribusiTotal) || 0;
       },
+      getKontribusiTotalSisi: function (order) {
+        var self = this;
+        return (Array.isArray(order && order.kontribusi) ? order.kontribusi : []).reduce(function (
+          sum,
+          k
+        ) {
+          return sum + self.getKontribusiEntrySisi(order, k);
+        }, 0);
+      },
       isKontribusiComplete: function (order) {
-        return this.getKontribusiTotal(order) === (Number(order && order.jumlahProduk) || 0);
+        return this.getKontribusiTotal(order) === this.getOrderTotalQty(order);
       },
       getOrderSisiCount: function (order) {
+        var items = this.getOrderProdukItems(order);
+        if (items.length === 1) {
+          return Array.isArray(items[0].namaSisi) ? items[0].namaSisi.length : 0;
+        }
         return Array.isArray(order && order.namaSisi) ? order.namaSisi.length : 0;
+      },
+      getModalRowQty: function (row) {
+        if (!row) return 0;
+        if (this.kontribusiModalIsMulti) {
+          return this.kontribusiModalItems.reduce(function (sum, it, idx) {
+            var k = it.itemId || 'item_' + (idx + 1);
+            return sum + Math.max(0, parseInt(row.itemQtys && row.itemQtys[k], 10) || 0);
+          }, 0);
+        }
+        return Math.max(0, parseInt(row.qty, 10) || 0);
+      },
+      getModalRowSisi: function (row) {
+        if (!row) return 0;
+        if (this.kontribusiModalIsMulti) {
+          return this.kontribusiModalItems.reduce(function (sum, it, idx) {
+            var k = it.itemId || 'item_' + (idx + 1);
+            var q = Math.max(0, parseInt(row.itemQtys && row.itemQtys[k], 10) || 0);
+            var sc = Array.isArray(it.namaSisi) ? it.namaSisi.length : 0;
+            return sum + q * sc;
+          }, 0);
+        }
+        return Math.max(0, parseInt(row.qty, 10) || 0) * this.kontribusiModalSisiCount;
       },
       getRowSisiCount: function (qty) {
         return Math.max(0, parseInt(qty, 10) || 0) * this.kontribusiModalSisiCount;
@@ -658,12 +841,21 @@
       },
       openKontribusiModal: function (order) {
         if (!order || order.statusSelesai) return;
-        var existingMap = {};
+        var items = this.getOrderProdukItems(order);
         var existingByUid = {};
         (Array.isArray(order.kontribusi) ? order.kontribusi : []).forEach(function (k) {
-          existingMap[k.uid] = Number(k.qty) || 0;
           existingByUid[k.uid] = k;
         });
+
+        function buildItemQtys(entry) {
+          var map = {};
+          var rawMap = entry && entry.itemQtys && typeof entry.itemQtys === 'object' ? entry.itemQtys : null;
+          items.forEach(function (it, idx) {
+            var key = it.itemId || 'item_' + (idx + 1);
+            map[key] = rawMap ? Math.max(0, parseInt(rawMap[key], 10) || 0) : 0;
+          });
+          return map;
+        }
 
         var rows = [];
         var seenUid = {};
@@ -671,11 +863,13 @@
           var uid = u.uid || u.id;
           if (!uid || seenUid[uid]) return;
           seenUid[uid] = true;
+          var existing = existingByUid[uid] || null;
           rows.push({
             uid: uid,
             nama: u.nama || u.email || 'Karyawan',
             role: u.role || 'karyawan',
-            qty: existingMap[uid] || 0
+            qty: existing ? Number(existing.qty) || 0 : 0,
+            itemQtys: buildItemQtys(existing)
           });
         });
 
@@ -687,7 +881,8 @@
               uid: uid,
               nama: item.nama || 'Karyawan',
               role: item.role || 'karyawan',
-              qty: Number(item.qty) || 0
+              qty: Number(item.qty) || 0,
+              itemQtys: buildItemQtys(item)
             });
           }
         });
@@ -712,8 +907,29 @@
         if (!order || this.kontribusiModal.saving) return;
 
         this.kontribusiModal.error = '';
-        var target = Number(order.jumlahProduk) || 0;
+        var target = this.getOrderTotalQty(order);
         var total = this.kontribusiDraftTotal;
+
+        if (this.kontribusiModalIsMulti) {
+          var badItem = this.kontribusiPerItemSummary.find(function (it) {
+            return it.exceeds;
+          });
+          if (badItem) {
+            var itemErrMsg =
+              'Kontribusi produk "' +
+              badItem.namaProduk +
+              '" (' +
+              badItem.draft +
+              ' pcs) melebihi target (' +
+              badItem.target +
+              ' pcs).';
+            this.kontribusiModal.error = itemErrMsg;
+            if (global.ZcpAlert) {
+              global.ZcpAlert.error(itemErrMsg, 'Jumlah Kontribusi Melebihi Target');
+            }
+            return;
+          }
+        }
 
         if (total > target) {
           var errMsg =
@@ -729,14 +945,25 @@
           return;
         }
 
+        var self = this;
+        var payloadEntries = (this.kontribusiModal.rows || []).map(function (r) {
+          var entry = {
+            uid: r.uid,
+            nama: r.nama,
+            role: r.role,
+            qty: self.getModalRowQty(r)
+          };
+          if (self.kontribusiModalIsMulti) {
+            entry.itemQtys = Object.assign({}, r.itemQtys || {});
+          }
+          return entry;
+        });
+
         this.kontribusiModal.saving = true;
         try {
-          var res = await global.ZcpPesananService.updateKontribusi(
-            order.id,
-            this.kontribusiModal.rows,
-            order
-          );
-          var sisiCount = this.getOrderSisiCount(order);
+          var res = await global.ZcpPesananService.updateKontribusi(order.id, payloadEntries, order);
+          var totalSisiSaved = this.kontribusiDraftTotalSisi;
+          var targetSisi = this.kontribusiModalTargetSisi;
           this.kontribusiModal.visible = false;
           this.$emit('notify', {
             type: 'success',
@@ -748,9 +975,7 @@
               '/' +
               target +
               ' pcs' +
-              (sisiCount > 0
-                ? ' • ' + res.kontribusiTotal * sisiCount + '/' + target * sisiCount + ' sisi'
-                : '') +
+              (targetSisi > 0 ? ' • ' + totalSisiSaved + '/' + targetSisi + ' sisi' : '') +
               ').'
           });
         } catch (err) {
@@ -818,25 +1043,24 @@
 
         // Bangun ringkasan kontribusi & cek sisi sablon belum 100%
         var incompleteSides = [];
-        var sisiList = Array.isArray(order.namaSisi) ? order.namaSisi : [];
-        for (var i = 0; i < sisiList.length; i++) {
-          var sisi = sisiList[i];
-          var done = this.getSideDoneCount(order, sisi);
-          if (done < order.jumlahProduk) {
-            incompleteSides.push(sisi + ' (' + done + '/' + order.jumlahProduk + ')');
+        var orderItems = this.getOrderProdukItems(order);
+        for (var idx = 0; idx < orderItems.length; idx++) {
+          var oItem = orderItems[idx];
+          var oSides = Array.isArray(oItem.namaSisi) ? oItem.namaSisi : [];
+          for (var j = 0; j < oSides.length; j++) {
+            var sideName = oSides[j];
+            var done = this.getItemSideDoneCount(order, oItem, idx, sideName);
+            if (done < oItem.jumlahProduk) {
+              var labelSide = orderItems.length > 1 ? oItem.namaProduk + ' - ' + sideName : sideName;
+              incompleteSides.push(labelSide + ' (' + done + '/' + oItem.jumlahProduk + ')');
+            }
           }
         }
 
-        var sisiCount = this.getOrderSisiCount(order);
         var kontribText = (order.kontribusi || [])
           .map(function (k) {
-            return (
-              k.nama +
-              ': ' +
-              k.qty +
-              ' pcs' +
-              (sisiCount > 0 ? ' (' + k.qty * sisiCount + ' sisi)' : '')
-            );
+            var kSisi = self.getKontribusiEntrySisi(order, k);
+            return k.nama + ': ' + k.qty + ' pcs' + (kSisi > 0 ? ' (' + kSisi + ' sisi)' : '');
           })
           .join(', ');
 
@@ -922,7 +1146,10 @@
             </div>
             <div class="kpi-divider"></div>
             <div class="kpi-footer">
-              <span class="kpi-highlight">Border hijau</span> dan dipindah ke bagian bawah
+              <template v-if="showCompletedInOperasional">
+                <span class="kpi-highlight">Border hijau</span> dan dipindah ke bagian bawah
+              </template>
+              <span v-else>Disembunyikan dari daftar (Pengaturan Superadmin)</span>
             </div>
           </div>
         </div>
@@ -1041,7 +1268,7 @@
                 <option value="active">Belum Selesai</option>
                 <option value="overdue">Lewat Deadline</option>
                 <option value="unscheduled">Belum Dijadwalkan</option>
-                <option value="done">Sudah Selesai</option>
+                <option v-if="showCompletedInOperasional" value="done">Sudah Selesai</option>
               </select>
 
               <select v-model="kategoriFilter" class="filter-select" aria-label="Filter kategori">
@@ -1141,7 +1368,11 @@
                 <div class="op-order-info">
                   <div class="op-order-title-row">
                     <span class="op-order-name">{{ order.namaPemesan }}</span>
-                    <span class="badge-count">{{ order.jumlahProduk }} pcs</span>
+                    <span class="badge-count">{{ getOrderTotalQty(order) }} pcs</span>
+                    <span v-if="getOrderProdukItems(order).length > 1" class="asal-badge">
+                      <span class="material-symbols-rounded" style="font-size: 13px;">layers</span>
+                      <span>{{ getOrderProdukItems(order).length }} Produk</span>
+                    </span>
                     <span v-if="order.namaAsalPesanan" class="asal-badge">
                       <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
                       <span>{{ order.namaAsalPesanan }}</span>
@@ -1170,7 +1401,8 @@
                       <span>{{ order.fileDesigns.length }} File</span>
                     </button>
                   </div>
-                  <div class="op-order-sub">
+
+                  <div v-if="getOrderProdukItems(order).length <= 1" class="op-order-sub">
                     <strong>{{ order.namaProduk }}</strong>
                     <span v-if="resolveOrderKategoriName(order)" class="kategori-badge" style="margin-left: 6px;">
                       {{ resolveOrderKategoriName(order) }}
@@ -1178,6 +1410,27 @@
                     <span v-if="order.namaTemplateSisi"> ({{ order.namaTemplateSisi }})</span>
                     • Expedisi: {{ order.namaExpedisi }}
                     <span v-if="order.catatan"> • {{ order.catatan }}</span>
+                  </div>
+                  <div v-else class="op-multi-produk-list">
+                    <div
+                      v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+                      :key="pItem.itemId || pIdx"
+                      class="op-multi-produk-row"
+                    >
+                      <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                      <strong>{{ pItem.namaProduk }}</strong>
+                      <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
+                      <span v-if="resolveItemKategoriName(pItem, order)" class="kategori-badge">
+                        {{ resolveItemKategoriName(pItem, order) }}
+                      </span>
+                      <span v-if="pItem.namaTemplateSisi" class="template-badge">
+                        {{ pItem.namaTemplateSisi }}
+                      </span>
+                    </div>
+                    <div class="op-order-sub" style="margin-top: 2px;">
+                      Expedisi: {{ order.namaExpedisi }}
+                      <span v-if="order.catatan"> • {{ order.catatan }}</span>
+                    </div>
                   </div>
 
                   <!-- Ringkasan Kontribusi Sementara -->
@@ -1188,9 +1441,9 @@
                     >
                       <span class="material-symbols-rounded" style="font-size: 14px;">group</span>
                       <span>
-                        Kontribusi: {{ getKontribusiTotal(order) }}/{{ order.jumlahProduk }} pcs
-                        <template v-if="getOrderSisiCount(order) > 0">
-                          ({{ getKontribusiTotal(order) * getOrderSisiCount(order) }}/{{ order.jumlahProduk * getOrderSisiCount(order) }} sisi)
+                        Kontribusi: {{ getKontribusiTotal(order) }}/{{ getOrderTotalQty(order) }} pcs
+                        <template v-if="getOrderTotalSisi(order) > 0">
+                          ({{ getKontribusiTotalSisi(order) }}/{{ getOrderTotalSisi(order) }} sisi)
                         </template>
                       </span>
                     </span>
@@ -1200,8 +1453,8 @@
                       class="chip"
                     >
                       {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
-                      <span v-if="getOrderSisiCount(order) > 0" class="chip-sisi-sub">
-                        ({{ k.qty * getOrderSisiCount(order) }} sisi)
+                      <span v-if="getKontribusiEntrySisi(order, k) > 0" class="chip-sisi-sub">
+                        ({{ getKontribusiEntrySisi(order, k) }} sisi)
                       </span>
                     </span>
                   </div>
@@ -1281,41 +1534,54 @@
               <!-- Indikator Progres Per Sisi -->
               <div class="op-sisi-section">
                 <div
-                  v-for="sisi in order.namaSisi"
-                  :key="sisi"
-                  class="op-sisi-row"
+                  v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+                  :key="pItem.itemId || pIdx"
+                  class="op-produk-sisi-group"
                 >
-                  <div class="op-sisi-label">
-                    <span class="chip">{{ sisi }}</span>
+                  <div v-if="getOrderProdukItems(order).length > 1" class="op-produk-sisi-head">
+                    <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                    <strong>{{ pItem.namaProduk }}</strong>
+                    <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
+                    <span v-if="pItem.namaTemplateSisi" class="form-hint">({{ pItem.namaTemplateSisi }})</span>
                   </div>
-                  <div class="op-progress-wrap">
-                    <div class="op-progress-track">
-                      <div
-                        class="op-progress-fill"
-                        :class="{ complete: getSideDoneCount(order, sisi) >= order.jumlahProduk }"
-                        :style="{ width: getSidePercent(getSideDoneCount(order, sisi), order.jumlahProduk) + '%' }"
-                      ></div>
+                  <div
+                    v-for="sisi in pItem.namaSisi"
+                    :key="(pItem.itemId || pIdx) + '_' + sisi"
+                    class="op-sisi-row"
+                  >
+                    <div class="op-sisi-label">
+                      <span class="chip">{{ sisi }}</span>
                     </div>
-                  </div>
-                  <div class="op-sisi-count">
-                    <strong>{{ getSideDoneCount(order, sisi) }}/{{ order.jumlahProduk }}</strong> selesai
+                    <div class="op-progress-wrap">
+                      <div class="op-progress-track">
+                        <div
+                          class="op-progress-fill"
+                          :class="{ complete: getItemSideDoneCount(order, pItem, pIdx, sisi) >= pItem.jumlahProduk }"
+                          :style="{ width: getSidePercent(getItemSideDoneCount(order, pItem, pIdx, sisi), pItem.jumlahProduk) + '%' }"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="op-sisi-count">
+                      <strong>{{ getItemSideDoneCount(order, pItem, pIdx, sisi) }}/{{ pItem.jumlahProduk }}</strong> selesai
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- Pemisah jika ada pesanan selesai -->
-            <div v-if="paginatedDoneOrders.length" class="op-section-divider">
-              <span>Pesanan Selesai ({{ paginatedDoneOrders.length }})</span>
-            </div>
+            <template v-if="showCompletedInOperasional && paginatedDoneOrders.length">
+              <!-- Pemisah jika ada pesanan selesai -->
+              <div class="op-section-divider">
+                <span>Pesanan Selesai ({{ paginatedDoneOrders.length }})</span>
+              </div>
 
-            <!-- Bagian Bawah: Pesanan Selesai (Border Hijau) -->
-            <div
-              v-for="order in paginatedDoneOrders"
-              :key="order.id"
-              class="op-card is-done"
-              :class="{ 'is-selected': !isKaryawan && isSelected(order.id) }"
-            >
+              <!-- Bagian Bawah: Pesanan Selesai (Border Hijau) -->
+              <div
+                v-for="order in paginatedDoneOrders"
+                :key="order.id"
+                class="op-card is-done"
+                :class="{ 'is-selected': !isKaryawan && isSelected(order.id) }"
+              >
               <div class="op-card-main">
                 <div v-if="!isKaryawan" class="op-select-col">
                   <input
@@ -1330,7 +1596,11 @@
                 <div class="op-order-info">
                   <div class="op-order-title-row">
                     <span class="op-order-name">{{ order.namaPemesan }}</span>
-                    <span class="badge-count">{{ order.jumlahProduk }} pcs</span>
+                    <span class="badge-count">{{ getOrderTotalQty(order) }} pcs</span>
+                    <span v-if="getOrderProdukItems(order).length > 1" class="asal-badge">
+                      <span class="material-symbols-rounded" style="font-size: 13px;">layers</span>
+                      <span>{{ getOrderProdukItems(order).length }} Produk</span>
+                    </span>
                     <span v-if="order.namaAsalPesanan" class="asal-badge">
                       <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
                       <span>{{ order.namaAsalPesanan }}</span>
@@ -1361,7 +1631,7 @@
                       <span>{{ order.fileDesigns.length }} File</span>
                     </button>
                   </div>
-                  <div class="op-order-sub">
+                  <div v-if="getOrderProdukItems(order).length <= 1" class="op-order-sub">
                     <strong>{{ order.namaProduk }}</strong>
                     <span v-if="resolveOrderKategoriName(order)" class="kategori-badge" style="margin-left: 6px;">
                       {{ resolveOrderKategoriName(order) }}
@@ -1369,6 +1639,27 @@
                     <span v-if="order.namaTemplateSisi"> ({{ order.namaTemplateSisi }})</span>
                     • Expedisi: {{ order.namaExpedisi }}
                     <span v-if="order.catatan"> • {{ order.catatan }}</span>
+                  </div>
+                  <div v-else class="op-multi-produk-list">
+                    <div
+                      v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+                      :key="pItem.itemId || pIdx"
+                      class="op-multi-produk-row"
+                    >
+                      <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                      <strong>{{ pItem.namaProduk }}</strong>
+                      <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
+                      <span v-if="resolveItemKategoriName(pItem, order)" class="kategori-badge">
+                        {{ resolveItemKategoriName(pItem, order) }}
+                      </span>
+                      <span v-if="pItem.namaTemplateSisi" class="template-badge">
+                        {{ pItem.namaTemplateSisi }}
+                      </span>
+                    </div>
+                    <div class="op-order-sub" style="margin-top: 2px;">
+                      Expedisi: {{ order.namaExpedisi }}
+                      <span v-if="order.catatan"> • {{ order.catatan }}</span>
+                    </div>
                   </div>
 
                   <div v-if="order.kontribusi && order.kontribusi.length" class="kontribusi-inline-row">
@@ -1379,8 +1670,8 @@
                       class="chip"
                     >
                       {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
-                      <span v-if="getOrderSisiCount(order) > 0" class="chip-sisi-sub">
-                        ({{ k.qty * getOrderSisiCount(order) }} sisi)
+                      <span v-if="getKontribusiEntrySisi(order, k) > 0" class="chip-sisi-sub">
+                        ({{ getKontribusiEntrySisi(order, k) }} sisi)
                       </span>
                     </span>
                   </div>
@@ -1445,27 +1736,40 @@
 
               <div class="op-sisi-section">
                 <div
-                  v-for="sisi in order.namaSisi"
-                  :key="sisi"
-                  class="op-sisi-row"
+                  v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+                  :key="pItem.itemId || pIdx"
+                  class="op-produk-sisi-group"
                 >
-                  <div class="op-sisi-label">
-                    <span class="chip">{{ sisi }}</span>
+                  <div v-if="getOrderProdukItems(order).length > 1" class="op-produk-sisi-head">
+                    <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                    <strong>{{ pItem.namaProduk }}</strong>
+                    <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
+                    <span v-if="pItem.namaTemplateSisi" class="form-hint">({{ pItem.namaTemplateSisi }})</span>
                   </div>
-                  <div class="op-progress-wrap">
-                    <div class="op-progress-track">
-                      <div
-                        class="op-progress-fill complete"
-                        :style="{ width: getSidePercent(getSideDoneCount(order, sisi), order.jumlahProduk) + '%' }"
-                      ></div>
+                  <div
+                    v-for="sisi in pItem.namaSisi"
+                    :key="(pItem.itemId || pIdx) + '_' + sisi"
+                    class="op-sisi-row"
+                  >
+                    <div class="op-sisi-label">
+                      <span class="chip">{{ sisi }}</span>
                     </div>
-                  </div>
-                  <div class="op-sisi-count">
-                    <strong>{{ getSideDoneCount(order, sisi) }}/{{ order.jumlahProduk }}</strong> selesai
+                    <div class="op-progress-wrap">
+                      <div class="op-progress-track">
+                        <div
+                          class="op-progress-fill complete"
+                          :style="{ width: getSidePercent(getItemSideDoneCount(order, pItem, pIdx, sisi), pItem.jumlahProduk) + '%' }"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="op-sisi-count">
+                      <strong>{{ getItemSideDoneCount(order, pItem, pIdx, sisi) }}/{{ pItem.jumlahProduk }}</strong> selesai
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+              </div>
+            </template>
           </div>
 
           <table-pagination
@@ -1501,7 +1805,12 @@
                 <h3 class="modal-title">Atur Kontribusi Produksi</h3>
                 <div class="form-hint">
                   {{ kontribusiModal.order.namaPemesan }} — {{ kontribusiModal.order.namaProduk }}
-                  (Target: {{ kontribusiModal.order.jumlahProduk }} pcs &times; {{ kontribusiModalSisiCount }} sisi = <strong>{{ kontribusiModalTargetSisi }} sisi</strong>)
+                  <template v-if="!kontribusiModalIsMulti">
+                    (Target: {{ getOrderTotalQty(kontribusiModal.order) }} pcs &times; {{ kontribusiModalSisiCount }} sisi = <strong>{{ kontribusiModalTargetSisi }} sisi</strong>)
+                  </template>
+                  <template v-else>
+                    (Total Target: {{ getOrderTotalQty(kontribusiModal.order) }} pcs &bull; <strong>{{ kontribusiModalTargetSisi }} sisi</strong> dari {{ kontribusiModalItems.length }} produk)
+                  </template>
                 </div>
               </div>
               <button
@@ -1526,20 +1835,25 @@
                   class="kontribusi-summary-bar"
                   :class="{
                     over: kontribusiModalExceeds,
-                    complete: !kontribusiModalExceeds && kontribusiDraftTotal === kontribusiModal.order.jumlahProduk
+                    complete: !kontribusiModalExceeds && kontribusiDraftTotal === getOrderTotalQty(kontribusiModal.order)
                   }"
                 >
                   <div class="kontribusi-summary-metrics">
                     <div>
                       <div style="font-size: 11.5px; opacity: 0.85;">Total Qty Kontribusi</div>
                       <div style="font-size: 16px; font-weight: 700;">
-                        {{ kontribusiDraftTotal }} / {{ kontribusiModal.order.jumlahProduk }} pcs
+                        {{ kontribusiDraftTotal }} / {{ getOrderTotalQty(kontribusiModal.order) }} pcs
                       </div>
                     </div>
                     <div class="kontribusi-summary-divider"></div>
                     <div>
                       <div style="font-size: 11.5px; opacity: 0.85;">
-                        Total Sisi Diselesaikan ({{ kontribusiModalSisiCount }} sisi / pcs)
+                        <template v-if="!kontribusiModalIsMulti">
+                          Total Sisi Diselesaikan ({{ kontribusiModalSisiCount }} sisi / pcs)
+                        </template>
+                        <template v-else>
+                          Total Sisi Diselesaikan
+                        </template>
                       </div>
                       <div style="font-size: 18px; font-weight: 800;">
                         {{ kontribusiDraftTotalSisi }} / {{ kontribusiModalTargetSisi }} sisi
@@ -1548,21 +1862,42 @@
                   </div>
                   <div style="text-align: right; font-size: 12.5px; font-weight: 600;">
                     <span v-if="kontribusiModalExceeds">
-                      Melebihi +{{ kontribusiDraftTotal - kontribusiModal.order.jumlahProduk }} pcs
-                      ({{ (kontribusiDraftTotal - kontribusiModal.order.jumlahProduk) * kontribusiModalSisiCount }} sisi)!
+                      Melebihi target kontribusi!
                     </span>
-                    <span v-else-if="kontribusiDraftTotal === kontribusiModal.order.jumlahProduk">
+                    <span v-else-if="kontribusiDraftTotal === getOrderTotalQty(kontribusiModal.order)">
                       Lengkap! {{ kontribusiDraftTotalSisi }} sisi siap ditandai Selesai
                     </span>
                     <span v-else>
-                      Sisa: {{ kontribusiModal.order.jumlahProduk - kontribusiDraftTotal }} pcs
+                      Sisa: {{ getOrderTotalQty(kontribusiModal.order) - kontribusiDraftTotal }} pcs
                       ({{ kontribusiModalTargetSisi - kontribusiDraftTotalSisi }} sisi)
                     </span>
                   </div>
                 </div>
 
+                <!-- Ringkasan target per produk jika pesanan memiliki > 1 produk -->
+                <div v-if="kontribusiModalIsMulti" class="kontribusi-multi-summary-chips">
+                  <span
+                    v-for="(itSum, sIdx) in kontribusiPerItemSummary"
+                    :key="itSum.itemId"
+                    class="chip"
+                    :class="{
+                      'is-done-chip': !itSum.exceeds && itSum.draft === itSum.target,
+                      'is-over-chip': itSum.exceeds
+                    }"
+                  >
+                    #{{ sIdx + 1 }} {{ itSum.namaProduk }}:
+                    <strong>{{ itSum.draft }}/{{ itSum.target }} pcs</strong>
+                    <span class="chip-sisi-sub">({{ itSum.sisiCount }} sisi)</span>
+                  </span>
+                </div>
+
                 <div class="form-hint" style="margin-bottom: 10px;">
-                  Total sisi dihitung otomatis dari <strong>qty &times; {{ kontribusiModalSisiCount }} sisi</strong>. Anda dapat menyimpan kontribusi bertahap; tombol "Pesanan Selesai" aktif jika total qty sama dengan jumlah pesanan.
+                  <template v-if="!kontribusiModalIsMulti">
+                    Total sisi dihitung otomatis dari <strong>qty &times; {{ kontribusiModalSisiCount }} sisi</strong>. Anda dapat menyimpan kontribusi bertahap; tombol "Pesanan Selesai" aktif jika total qty sama dengan jumlah pesanan.
+                  </template>
+                  <template v-else>
+                    Isi kontribusi pcs per produk untuk setiap karyawan. Total sisi otomatis dihitung sesuai jumlah sisi masing-masing produk.
+                  </template>
                 </div>
 
                 <div v-if="!kontribusiModal.rows.length" class="empty-state" style="padding: 24px 12px;">
@@ -1574,12 +1909,25 @@
                     v-for="row in kontribusiModal.rows"
                     :key="row.uid"
                     class="kontribusi-row"
+                    :class="{ 'kontribusi-multi-row': kontribusiModalIsMulti }"
                   >
-                    <div class="kontribusi-staff-info">
-                      <strong>{{ row.nama }}</strong>
-                      <span class="role-badge" :class="row.role">{{ row.role }}</span>
+                    <div class="kontribusi-staff-info" :style="kontribusiModalIsMulti ? 'width: 100%; justify-content: space-between;' : ''">
+                      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <strong>{{ row.nama }}</strong>
+                        <span class="role-badge" :class="row.role">{{ row.role }}</span>
+                      </div>
+                      <div v-if="kontribusiModalIsMulti" class="kontribusi-qty-wrap">
+                        <span class="badge-count">{{ getModalRowQty(row) }} pcs</span>
+                        <span
+                          class="kontribusi-sisi-calc"
+                          :class="{ 'is-active': getModalRowSisi(row) > 0 }"
+                        >
+                          <strong>{{ getModalRowSisi(row) }} sisi</strong>
+                        </span>
+                      </div>
                     </div>
-                    <div class="kontribusi-qty-wrap">
+
+                    <div v-if="!kontribusiModalIsMulti" class="kontribusi-qty-wrap">
                       <span
                         class="kontribusi-sisi-calc"
                         :class="{ 'is-active': (parseInt(row.qty, 10) || 0) > 0 }"
@@ -1594,12 +1942,44 @@
                         v-model.number="row.qty"
                         type="number"
                         min="0"
-                        :max="kontribusiModal.order.jumlahProduk"
+                        :max="getOrderTotalQty(kontribusiModal.order)"
                         step="1"
                         class="form-control kontribusi-qty-input"
                         :disabled="kontribusiModal.saving"
                       />
                       <span class="form-hint">pcs</span>
+                    </div>
+
+                    <div v-else class="kontribusi-multi-items">
+                      <div
+                        v-for="(it, iIdx) in kontribusiModalItems"
+                        :key="it.itemId || iIdx"
+                        class="kontribusi-item-input-box"
+                      >
+                        <div class="kontribusi-item-label">
+                          <span>#{{ iIdx + 1 }} {{ it.namaProduk }}</span>
+                          <span class="form-hint">{{ it.namaSisi.length }} sisi • maks {{ it.jumlahProduk }}</span>
+                        </div>
+                        <div class="kontribusi-qty-wrap">
+                          <span
+                            class="kontribusi-sisi-calc"
+                            :class="{ 'is-active': (parseInt(row.itemQtys[it.itemId || ('item_' + (iIdx + 1))], 10) || 0) > 0 }"
+                          >
+                            {{ (Math.max(0, parseInt(row.itemQtys[it.itemId || ('item_' + (iIdx + 1))], 10) || 0)) * it.namaSisi.length }} sisi
+                          </span>
+                          <input
+                            v-model.number="row.itemQtys[it.itemId || ('item_' + (iIdx + 1))]"
+                            type="number"
+                            min="0"
+                            :max="it.jumlahProduk"
+                            step="1"
+                            class="form-control kontribusi-qty-input"
+                            style="width: 78px;"
+                            :disabled="kontribusiModal.saving"
+                          />
+                          <span class="form-hint">pcs</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

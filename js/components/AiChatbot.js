@@ -22,6 +22,7 @@
   var FIELD_LABELS = {
     namaPemesan: 'Nama Pemesan',
     namaAsalPesanan: 'Asal Pesanan',
+    produkItems: 'Daftar Produk',
     namaProduk: 'Produk',
     namaKategori: 'Kategori Produk',
     namaTemplateSisi: 'Template Sisi',
@@ -624,12 +625,12 @@
           class="ai-fab"
           :class="{ open: isOpen, 'needs-key': !hasGeminiKey }"
           :title="isOpen ? 'Tutup AI Assistant' : 'Buka AI Assistant (Gemini)'"
+          :aria-label="isOpen ? 'Tutup AI Assistant' : 'Buka AI Assistant (Gemini)'"
           @click="toggleChat"
         >
           <span class="material-symbols-rounded ai-fab-icon">
             {{ isOpen ? 'close' : 'smart_toy' }}
           </span>
-          <span class="ai-fab-label">{{ isOpen ? 'Tutup AI' : 'AI Assistant' }}</span>
           <span v-if="!isOpen && !hasGeminiKey" class="ai-fab-dot" title="API Key belum diatur"></span>
         </button>
 

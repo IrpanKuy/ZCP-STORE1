@@ -258,6 +258,7 @@
         namaPemesan: o.namaPemesan,
         namaAsalPesanan: o.namaAsalPesanan || '',
         asalPesananId: o.asalPesananId || '',
+        produkItems: Array.isArray(o.produkItems) ? o.produkItems : [],
         produkId: o.produkId,
         namaProduk: o.namaProduk,
         kategoriId: o.kategoriId || '',
@@ -329,7 +330,8 @@
       '  ]\n' +
       '}\n\n' +
       'ATURAN KOLEKSI & DEFAULT CERDAS:\n' +
-      '1. `pesanan`: field valid = { namaPemesan, asalPesananId, namaAsalPesanan, produkId, namaProduk, kategoriId, namaKategori, templateSisiId, namaTemplateSisi, namaSisi (array string), jumlahProduk (integer >=1), expedisiId, namaExpedisi, statusShopeeId, namaStatusShopee, catatan, anggapSablonSelesai (boolean), tanggalMulai (YYYY-MM-DD), tanggalDeadline (YYYY-MM-DD), statusSelesai (boolean) }.\n' +
+      '1. `pesanan`: field valid = { namaPemesan, asalPesananId, namaAsalPesanan, produkItems: [{ produkId, namaProduk, templateSisiId, namaTemplateSisi, namaSisi (array string), jumlahProduk (integer >=1) }], expedisiId, namaExpedisi, statusShopeeId, namaStatusShopee, catatan, anggapSablonSelesai (boolean), tanggalMulai (YYYY-MM-DD), tanggalDeadline (YYYY-MM-DD), statusSelesai (boolean) } (shorthand 1 produk langsung `namaProduk`, `jumlahProduk`, `namaTemplateSisi`, `namaSisi` juga didukung).\n' +
+      '   - Dalam 1 pesanan bisa berisi lebih dari 1 produk lewat array `produkItems` (masing-masing produk punya jumlah `jumlahProduk` dan `namaTemplateSisi`/`namaSisi` sendiri).\n' +
       '   - Jika user memberi perintah singkat mis. "buatkan pesanan Rompi 13 pcs" tanpa menyebut nama pemesan, isi namaPemesan = "Pelanggan Umum" dan langsung usulkan operasi CREATE (jangan bertanya balik jika produk & jumlah sudah jelas).\n' +
       '   - Cocokkan namaProduk dengan `master_produk`, namaAsalPesanan dengan `master_asal_pesanan`, dan namaStatusShopee dengan `master_status_shopee` di konteks. Jika cocok dengan produk yang memiliki `templateSisi`, pilih `templateSisiId`/`namaTemplateSisi` yang sesuai (atau template pertama jika tidak disebutkan), dan salin `sisiList`-nya ke `namaSisi`.\n' +
       '2. `sablon`: field valid = { namaSablon, jumlahPerulangan (integer >=1), perulanganChecks (array boolean), catatan, statusSelesai (boolean), pesananItems: [{ pesananId, namaPemesan, namaProduk, jumlahProduk, sisiQuantities: { [namaSisi]: integer } }] }.\n' +
@@ -545,6 +547,13 @@
       if (typeof val[0] === 'string' || typeof val[0] === 'boolean' || typeof val[0] === 'number') {
         return val.join(', ');
       }
+      if (val[0] && typeof val[0] === 'object' && val[0].namaProduk) {
+        return val
+          .map(function (it) {
+            return it.namaProduk + ' (' + (it.jumlahProduk || 0) + ' pcs)';
+          })
+          .join(', ');
+      }
       return val.length + ' item';
     }
     if (typeof val === 'object') {
@@ -555,6 +564,57 @@
         .join(', ');
     }
     return String(val);
+  }
+
+  function resolveSinglePesananItem(rawItem, idx, storeContext) {
+    var d = rawItem && typeof rawItem === 'object' ? rawItem : {};
+    var matchedProduk = findMatchingProduk(d, storeContext.produkList);
+    var matchedTpl = findMatchingTemplate(matchedProduk, d);
+    var matchedKat = findMatchingKategori(d, storeContext.kategoriProdukList);
+
+    var namaProduk = matchedProduk
+      ? matchedProduk.namaProduk
+      : String(d.namaProduk || '').trim() || 'Produk Custom';
+    var kategoriId = matchedProduk
+      ? matchedProduk.kategoriId || (matchedKat ? matchedKat.id : '')
+      : matchedKat
+      ? matchedKat.id
+      : '';
+    var namaKategori = matchedProduk
+      ? matchedProduk.namaKategori || (matchedKat ? matchedKat.namaKategori : '')
+      : matchedKat
+      ? matchedKat.namaKategori
+      : String(d.namaKategori || '').trim();
+    var rawSisi = Array.isArray(d.namaSisi)
+      ? d.namaSisi
+          .map(function (s) {
+            return String(s || '').trim();
+          })
+          .filter(Boolean)
+      : [];
+    var namaSisi = rawSisi.length
+      ? rawSisi
+      : matchedTpl && Array.isArray(matchedTpl.sisiList) && matchedTpl.sisiList.length
+      ? matchedTpl.sisiList.slice()
+      : matchedProduk && Array.isArray(matchedProduk.namaSisi) && matchedProduk.namaSisi.length
+      ? matchedProduk.namaSisi.slice()
+      : ['Depan', 'Belakang'];
+    var qty = Math.max(1, parseInt(d.jumlahProduk, 10) || 1);
+
+    return {
+      itemId: String(d.itemId || '').trim() || 'item_' + (idx + 1),
+      produkId: matchedProduk ? matchedProduk.id : '',
+      namaProduk: namaProduk,
+      kategoriId: kategoriId,
+      namaKategori: namaKategori,
+      templateSisiId: matchedTpl ? matchedTpl.id : '',
+      namaTemplateSisi: matchedTpl
+        ? matchedTpl.namaTemplate
+        : String(d.namaTemplateSisi || '').trim(),
+      namaSisi: namaSisi,
+      sisiGroupings: [],
+      jumlahProduk: qty
+    };
   }
 
   function buildPesananPayload(type, rawData, existingDoc, storeContext) {
@@ -568,37 +628,41 @@
 
     if (type === 'CREATE') {
       var namaPemesan = String(data.namaPemesan || '').trim() || 'Pelanggan Umum';
-      var namaProduk = matchedProduk
-        ? matchedProduk.namaProduk
-        : String(data.namaProduk || '').trim() || 'Produk Custom';
-      var kategoriId = matchedProduk
-        ? matchedProduk.kategoriId || (matchedKat ? matchedKat.id : '')
-        : matchedKat
-        ? matchedKat.id
-        : '';
-      var namaKategori = matchedProduk
-        ? matchedProduk.namaKategori || (matchedKat ? matchedKat.namaKategori : '')
-        : matchedKat
-        ? matchedKat.namaKategori
-        : String(data.namaKategori || '').trim();
-      var rawSisi = Array.isArray(data.namaSisi)
-        ? data.namaSisi
-            .map(function (s) {
-              return String(s || '').trim();
-            })
-            .filter(Boolean)
-        : [];
-      var namaSisi = rawSisi.length
-        ? rawSisi
-        : matchedTpl && Array.isArray(matchedTpl.sisiList) && matchedTpl.sisiList.length
-        ? matchedTpl.sisiList.slice()
-        : matchedProduk && Array.isArray(matchedProduk.namaSisi) && matchedProduk.namaSisi.length
-        ? matchedProduk.namaSisi.slice()
-        : ['Depan', 'Belakang'];
-      var qty = Math.max(1, parseInt(data.jumlahProduk, 10) || 1);
+      var rawItems =
+        Array.isArray(data.produkItems) && data.produkItems.length > 0
+          ? data.produkItems
+          : [data];
+      var cleanItems = rawItems.map(function (it, idx) {
+        return resolveSinglePesananItem(it, idx, storeContext);
+      });
+      var firstItem = cleanItems[0];
+      var totalQty = cleanItems.reduce(function (s, it) {
+        return s + it.jumlahProduk;
+      }, 0);
+      var targets =
+        global.ZcpPesananService && global.ZcpPesananService.getOrderSideTargets
+          ? global.ZcpPesananService.getOrderSideTargets(cleanItems)
+          : [];
+      var namaSisi = targets.length
+        ? targets.map(function (t) {
+            return t.progressKey;
+          })
+        : firstItem.namaSisi.slice();
       var sisiProgress = {};
       namaSisi.forEach(function (s) {
         sisiProgress[s] = 0;
+      });
+      var uniqueKats = [];
+      cleanItems.forEach(function (it) {
+        if (it.namaKategori && uniqueKats.indexOf(it.namaKategori) === -1) {
+          uniqueKats.push(it.namaKategori);
+        }
+      });
+      var uniqueTpls = [];
+      cleanItems.forEach(function (it) {
+        if (it.namaTemplateSisi && uniqueTpls.indexOf(it.namaTemplateSisi) === -1) {
+          uniqueTpls.push(it.namaTemplateSisi);
+        }
       });
       var done = Boolean(data.statusSelesai);
       var actor = getActor();
@@ -609,17 +673,24 @@
         namaAsalPesanan: matchedAsal
           ? matchedAsal.namaAsal
           : String(data.namaAsalPesanan || '').trim(),
-        produkId: matchedProduk ? matchedProduk.id : '',
-        namaProduk: namaProduk,
-        kategoriId: kategoriId,
-        namaKategori: namaKategori,
-        templateSisiId: matchedTpl ? matchedTpl.id : '',
-        namaTemplateSisi: matchedTpl
-          ? matchedTpl.namaTemplate
-          : String(data.namaTemplateSisi || '').trim(),
+        produkItems: cleanItems,
+        produkId: firstItem.produkId,
+        namaProduk:
+          cleanItems.length === 1
+            ? firstItem.namaProduk
+            : cleanItems
+                .map(function (it) {
+                  return it.namaProduk;
+                })
+                .join(' + '),
+        kategoriId: firstItem.kategoriId,
+        namaKategori: uniqueKats.join(', '),
+        templateSisiId: cleanItems.length === 1 ? firstItem.templateSisiId : '',
+        namaTemplateSisi:
+          cleanItems.length === 1 ? firstItem.namaTemplateSisi : uniqueTpls.join(', '),
         namaSisi: namaSisi,
         sisiGroupings: [],
-        jumlahProduk: qty,
+        jumlahProduk: totalQty,
         sisiProgress: sisiProgress,
         fileDesigns: [],
         expedisiId: matchedExp ? matchedExp.id : '',
@@ -648,38 +719,115 @@
       var np = String(data.namaPemesan || '').trim();
       if (np) patch.namaPemesan = np;
     }
-    if (data.produkId !== undefined || data.namaProduk !== undefined) {
-      if (matchedProduk) {
-        patch.produkId = matchedProduk.id;
-        patch.namaProduk = matchedProduk.namaProduk;
-        if (matchedProduk.kategoriId || matchedProduk.namaKategori) {
-          patch.kategoriId = matchedProduk.kategoriId || '';
-          patch.namaKategori = matchedProduk.namaKategori || '';
+    if (Array.isArray(data.produkItems) && data.produkItems.length > 0) {
+      var updItems = data.produkItems.map(function (it, idx) {
+        return resolveSinglePesananItem(it, idx, storeContext);
+      });
+      var uFirst = updItems[0];
+      var uTargets =
+        global.ZcpPesananService && global.ZcpPesananService.getOrderSideTargets
+          ? global.ZcpPesananService.getOrderSideTargets(updItems)
+          : [];
+      var uSides = uTargets.length
+        ? uTargets.map(function (t) {
+            return t.progressKey;
+          })
+        : uFirst.namaSisi.slice();
+      var uKats = [];
+      updItems.forEach(function (it) {
+        if (it.namaKategori && uKats.indexOf(it.namaKategori) === -1) uKats.push(it.namaKategori);
+      });
+      var uTpls = [];
+      updItems.forEach(function (it) {
+        if (it.namaTemplateSisi && uTpls.indexOf(it.namaTemplateSisi) === -1) {
+          uTpls.push(it.namaTemplateSisi);
         }
-        if (!Array.isArray(data.namaSisi)) {
-          patch.namaSisi = matchedProduk.namaSisi.slice();
+      });
+      patch.produkItems = updItems;
+      patch.produkId = uFirst.produkId;
+      patch.namaProduk =
+        updItems.length === 1
+          ? uFirst.namaProduk
+          : updItems
+              .map(function (it) {
+                return it.namaProduk;
+              })
+              .join(' + ');
+      patch.kategoriId = uFirst.kategoriId;
+      patch.namaKategori = uKats.join(', ');
+      patch.templateSisiId = updItems.length === 1 ? uFirst.templateSisiId : '';
+      patch.namaTemplateSisi =
+        updItems.length === 1 ? uFirst.namaTemplateSisi : uTpls.join(', ');
+      patch.namaSisi = uSides;
+      patch.jumlahProduk = updItems.reduce(function (s, it) {
+        return s + it.jumlahProduk;
+      }, 0);
+    } else {
+      if (data.produkId !== undefined || data.namaProduk !== undefined) {
+        if (matchedProduk) {
+          patch.produkId = matchedProduk.id;
+          patch.namaProduk = matchedProduk.namaProduk;
+          if (matchedProduk.kategoriId || matchedProduk.namaKategori) {
+            patch.kategoriId = matchedProduk.kategoriId || '';
+            patch.namaKategori = matchedProduk.namaKategori || '';
+          }
+          if (!Array.isArray(data.namaSisi)) {
+            patch.namaSisi = matchedProduk.namaSisi.slice();
+          }
+        } else if (data.namaProduk !== undefined) {
+          patch.namaProduk = String(data.namaProduk || '').trim();
         }
-      } else if (data.namaProduk !== undefined) {
-        patch.namaProduk = String(data.namaProduk || '').trim();
       }
-    }
-    if (data.kategoriId !== undefined || data.namaKategori !== undefined) {
-      if (matchedKat) {
-        patch.kategoriId = matchedKat.id;
-        patch.namaKategori = matchedKat.namaKategori;
-      } else {
-        patch.kategoriId = '';
-        patch.namaKategori = String(data.namaKategori || '').trim();
+      if (data.kategoriId !== undefined || data.namaKategori !== undefined) {
+        if (matchedKat) {
+          patch.kategoriId = matchedKat.id;
+          patch.namaKategori = matchedKat.namaKategori;
+        } else {
+          patch.kategoriId = '';
+          patch.namaKategori = String(data.namaKategori || '').trim();
+        }
       }
-    }
-    if (Array.isArray(data.namaSisi)) {
-      var cleanSisi = data.namaSisi
-        .map(function (s) {
-          return String(s || '').trim();
-        })
-        .filter(Boolean);
-      if (cleanSisi.length) {
-        patch.namaSisi = cleanSisi;
+      if (Array.isArray(data.namaSisi)) {
+        var cleanSisi = data.namaSisi
+          .map(function (s) {
+            return String(s || '').trim();
+          })
+          .filter(Boolean);
+        if (cleanSisi.length) {
+          patch.namaSisi = cleanSisi;
+        }
+      }
+      if (data.jumlahProduk !== undefined) {
+        var q = parseInt(data.jumlahProduk, 10);
+        if (q > 0) patch.jumlahProduk = q;
+      }
+      if (
+        existingDoc &&
+        (!Array.isArray(existingDoc.produkItems) || existingDoc.produkItems.length <= 1) &&
+        (patch.namaProduk !== undefined || patch.namaSisi !== undefined || patch.jumlahProduk !== undefined)
+      ) {
+        var baseItem =
+          Array.isArray(existingDoc.produkItems) && existingDoc.produkItems.length === 1
+            ? Object.assign({}, existingDoc.produkItems[0])
+            : {
+                itemId: 'item_1',
+                produkId: existingDoc.produkId || '',
+                namaProduk: existingDoc.namaProduk || '',
+                kategoriId: existingDoc.kategoriId || '',
+                namaKategori: existingDoc.namaKategori || '',
+                templateSisiId: existingDoc.templateSisiId || '',
+                namaTemplateSisi: existingDoc.namaTemplateSisi || '',
+                namaSisi: Array.isArray(existingDoc.namaSisi) ? existingDoc.namaSisi : [],
+                sisiGroupings: Array.isArray(existingDoc.sisiGroupings) ? existingDoc.sisiGroupings : [],
+                jumlahProduk: Number(existingDoc.jumlahProduk) || 1
+              };
+        if (patch.produkId !== undefined) baseItem.produkId = patch.produkId;
+        if (patch.namaProduk !== undefined) baseItem.namaProduk = patch.namaProduk;
+        if (patch.kategoriId !== undefined) baseItem.kategoriId = patch.kategoriId;
+        if (patch.namaKategori !== undefined) baseItem.namaKategori = patch.namaKategori;
+        if (patch.namaSisi !== undefined) baseItem.namaSisi = patch.namaSisi.slice();
+        if (patch.jumlahProduk !== undefined) baseItem.jumlahProduk = patch.jumlahProduk;
+        patch.produkItems = [baseItem];
       }
     }
     if (patch.namaSisi) {
@@ -689,10 +837,6 @@
         nextProgress[s] = Number(prevProgress[s]) || 0;
       });
       patch.sisiProgress = nextProgress;
-    }
-    if (data.jumlahProduk !== undefined) {
-      var q = parseInt(data.jumlahProduk, 10);
-      if (q > 0) patch.jumlahProduk = q;
     }
     if (data.expedisiId !== undefined || data.namaExpedisi !== undefined) {
       if (matchedExp) {
@@ -1740,6 +1884,10 @@
       ordersWithDesignData.forEach(function (entry, idx) {
         var o = entry.order;
         orderById[o.id] = o;
+        var itemSummary =
+          global.ZcpPesananService && global.ZcpPesananService.getOrderProductsSummary
+            ? global.ZcpPesananService.getOrderProductsSummary(o, true)
+            : (o.namaProduk || '') + ' (' + (Number(o.jumlahProduk) || 0) + ' pcs)';
         parts.push({
           text:
             'PESANAN #' +
@@ -1748,11 +1896,11 @@
             o.id +
             '" | pemesan: "' +
             (o.namaPemesan || '') +
-            '" | produk: "' +
-            (o.namaProduk || '') +
+            '" | rincianProduk: "' +
+            itemSummary +
             '" | template: "' +
             (o.namaTemplateSisi || '-') +
-            '" | targetQty: ' +
+            '" | targetTotalQty: ' +
             (Number(o.jumlahProduk) || 0) +
             ' pcs | namaSisi wajib: ' +
             JSON.stringify(Array.isArray(o.namaSisi) ? o.namaSisi : []) +

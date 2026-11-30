@@ -42,11 +42,16 @@
     return 10;
   }
 
+  function normalizeShowCompletedInOperasional(val) {
+    return val !== false;
+  }
+
   global.ZcpSettingsService = {
     ALLOWED_PAGE_SIZES: ALLOWED_PAGE_SIZES,
     DEFAULT_GEMINI_URL: DEFAULT_GEMINI_URL,
     DEFAULT_DRIVE_ROOT_FOLDER: DEFAULT_DRIVE_ROOT_FOLDER,
     normalizePageSize: normalizePageSize,
+    normalizeShowCompletedInOperasional: normalizeShowCompletedInOperasional,
     extractDriveFolderId: extractDriveFolderId,
 
     fetchSettings: async function () {
@@ -54,7 +59,10 @@
       var doc = await db.collection(SETTINGS_COLLECTION).doc(GENERAL_DOC_ID).get();
       var data = doc.exists ? doc.data() || {} : {};
       return {
-        defaultPageSize: normalizePageSize(data.defaultPageSize)
+        defaultPageSize: normalizePageSize(data.defaultPageSize),
+        showCompletedInOperasional: normalizeShowCompletedInOperasional(
+          data.showCompletedInOperasional
+        )
       };
     },
 
@@ -67,7 +75,10 @@
           function (doc) {
             var data = doc.exists ? doc.data() || {} : {};
             onData({
-              defaultPageSize: normalizePageSize(data.defaultPageSize)
+              defaultPageSize: normalizePageSize(data.defaultPageSize),
+              showCompletedInOperasional: normalizeShowCompletedInOperasional(
+                data.showCompletedInOperasional
+              )
             });
           },
           function (error) {
@@ -80,31 +91,48 @@
 
     updateSettings: async function (payload) {
       var db = getDbOrThrow();
-      var defaultPageSize = normalizePageSize(payload && payload.defaultPageSize);
+      var p = payload && typeof payload === 'object' ? payload : {};
       var actor =
         (global.ZcpActivityLogService && global.ZcpActivityLogService.getCurrentActor()) || {};
+
+      var updateData = {
+        updatedByUid: actor.uid || '',
+        updatedByName: actor.nama || actor.email || 'Superadmin',
+        updatedAt: global.ZcpFirebase.serverTimestamp()
+      };
+
+      var logTargets = [];
+      var logDetails = [];
+
+      if (p.defaultPageSize !== undefined) {
+        var defaultPageSize = normalizePageSize(p.defaultPageSize);
+        updateData.defaultPageSize = defaultPageSize;
+        logTargets.push('Default Pagination');
+        logDetails.push(
+          'Default pagination: ' + (defaultPageSize === 'all' ? 'Semua' : defaultPageSize + ' baris')
+        );
+      }
+
+      if (p.showCompletedInOperasional !== undefined) {
+        var showCompleted = normalizeShowCompletedInOperasional(p.showCompletedInOperasional);
+        updateData.showCompletedInOperasional = showCompleted;
+        logTargets.push('Tampilan Operasional');
+        logDetails.push(
+          'Tampilkan pesanan selesai di Operasional: ' + (showCompleted ? 'Aktif' : 'Nonaktif')
+        );
+      }
 
       await db
         .collection(SETTINGS_COLLECTION)
         .doc(GENERAL_DOC_ID)
-        .set(
-          {
-            defaultPageSize: defaultPageSize,
-            updatedByUid: actor.uid || '',
-            updatedByName: actor.nama || actor.email || 'Superadmin',
-            updatedAt: global.ZcpFirebase.serverTimestamp()
-          },
-          { merge: true }
-        );
+        .set(updateData, { merge: true });
 
-      if (global.ZcpActivityLogService) {
+      if (global.ZcpActivityLogService && logDetails.length) {
         await global.ZcpActivityLogService.logActivity({
           action: 'UPDATE',
           module: 'Pengaturan',
-          targetName: 'Default Pagination',
-          details:
-            'Mengubah default pagination tabel menjadi ' +
-            (defaultPageSize === 'all' ? 'Semua' : defaultPageSize + ' baris')
+          targetName: logTargets.join(' & '),
+          details: logDetails.join('; ')
         });
       }
     },

@@ -10,6 +10,10 @@
         type: [Number, String],
         default: 10
       },
+      showCompletedInOperasional: {
+        type: Boolean,
+        default: true
+      },
       userProfile: {
         type: Object,
         default: function () {
@@ -61,7 +65,9 @@
         'ZCP_STORE_FILES';
       return {
         selectedPageSize: this.defaultPageSize,
+        showCompletedOperasional: this.showCompletedInOperasional !== false,
         savingSettings: false,
+        savingOperasionalSetting: false,
         superadminName: (this.userProfile && this.userProfile.nama) || '',
         savingProfile: false,
         geminiApiUrl: (this.aiConfig && this.aiConfig.geminiApiUrl) || defaultGeminiUrl,
@@ -87,6 +93,9 @@
     watch: {
       defaultPageSize: function (val) {
         this.selectedPageSize = val;
+      },
+      showCompletedInOperasional: function (val) {
+        this.showCompletedOperasional = val !== false;
       },
       aiConfig: {
         deep: true,
@@ -140,9 +149,13 @@
         this.savingSettings = true;
         try {
           await global.ZcpSettingsService.updateSettings({
-            defaultPageSize: this.selectedPageSize
+            defaultPageSize: this.selectedPageSize,
+            showCompletedInOperasional: Boolean(this.showCompletedOperasional)
           });
-          this.$emit('settings-updated', this.selectedPageSize);
+          this.$emit('settings-updated', {
+            defaultPageSize: this.selectedPageSize,
+            showCompletedInOperasional: Boolean(this.showCompletedOperasional)
+          });
           this.$emit('notify', {
             type: 'success',
             message:
@@ -157,6 +170,30 @@
           });
         } finally {
           this.savingSettings = false;
+        }
+      },
+      saveOperasionalSetting: async function () {
+        var nextVal = Boolean(this.showCompletedOperasional);
+        this.savingOperasionalSetting = true;
+        try {
+          await global.ZcpSettingsService.updateSettings({
+            showCompletedInOperasional: nextVal
+          });
+          this.$emit('settings-updated', { showCompletedInOperasional: nextVal });
+          this.$emit('notify', {
+            type: 'success',
+            message: nextVal
+              ? 'Pesanan selesai sekarang ditampilkan di menu Operasional.'
+              : 'Pesanan selesai sekarang disembunyikan di menu Operasional.'
+          });
+        } catch (err) {
+          this.showCompletedOperasional = !nextVal;
+          this.$emit('notify', {
+            type: 'error',
+            message: (err && err.message) || 'Gagal menyimpan pengaturan tampilan Operasional.'
+          });
+        } finally {
+          this.savingOperasionalSetting = false;
         }
       },
       saveProfileName: async function () {
@@ -368,6 +405,49 @@
     template: `
       <div class="settings-grid">
         <div style="display: flex; flex-direction: column; gap: 16px;">
+          <!-- Kartu Tampilan Operasional -->
+          <div class="card">
+            <div class="card-header-simple">
+              <div>
+                <h2>Tampilan Menu Operasional</h2>
+                <p>Atur apakah pesanan yang sudah selesai tetap ditampilkan di menu Operasional.</p>
+              </div>
+              <span class="material-symbols-rounded" style="color: var(--text-muted);">view_agenda</span>
+            </div>
+            <div class="card-body">
+              <label
+                for="setting-show-completed-operasional"
+                class="setting-checklist-card"
+                :class="{ checked: showCompletedOperasional }"
+              >
+                <input
+                  id="setting-show-completed-operasional"
+                  v-model="showCompletedOperasional"
+                  type="checkbox"
+                  class="setting-checklist-input"
+                  :disabled="savingOperasionalSetting || savingSettings"
+                  @change="saveOperasionalSetting"
+                />
+                <div class="setting-checklist-content">
+                  <div class="setting-checklist-title">
+                    <span>Tampilkan pesanan selesai di operasional</span>
+                    <span v-if="savingOperasionalSetting" class="spinner spinner-sm"></span>
+                    <span
+                      v-else
+                      class="status-badge"
+                      :class="showCompletedOperasional ? 'done' : 'neutral'"
+                    >
+                      {{ showCompletedOperasional ? 'Aktif' : 'Nonaktif' }}
+                    </span>
+                  </div>
+                  <div class="form-hint" style="margin-top: 4px;">
+                    Jika tidak dicentang, menu Operasional hanya menampilkan pesanan yang belum selesai dan menyembunyikan garis pemisah &ldquo;Pesanan Selesai&rdquo;.
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+
           <!-- Kartu Default Pagination -->
           <div class="card">
             <div class="card-header-simple">

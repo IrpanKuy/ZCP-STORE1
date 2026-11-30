@@ -423,6 +423,7 @@
       filteredBoronganOrders: function () {
         var q = this.searchQuery.trim().toLowerCase();
         var sf = this.staffFilter;
+        var self = this;
         return this.timeFilteredBoronganOrders.filter(function (order) {
           if (sf) {
             var hasStaff = (order.kontribusi || []).some(function (k) {
@@ -431,9 +432,13 @@
             if (!hasStaff) return false;
           }
           if (!q) return true;
+          var items = self.getOrderProdukItems(order);
           var matchOrder =
             (order.namaPemesan || '').toLowerCase().indexOf(q) !== -1 ||
             (order.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
+            items.some(function (it) {
+              return (it.namaProduk || '').toLowerCase().indexOf(q) !== -1;
+            }) ||
             (order.namaAsalPesanan || '').toLowerCase().indexOf(q) !== -1 ||
             (order.completedByName || '').toLowerCase().indexOf(q) !== -1;
           var matchStaff = (order.kontribusi || []).some(function (k) {
@@ -475,7 +480,6 @@
         }
 
         this.timeFilteredBoronganOrders.forEach(function (order) {
-          var sisiCount = self.getOrderSisiCount(order);
           (order.kontribusi || []).forEach(function (k) {
             if (!k || !k.uid) return;
             if (!isSuper && k.uid !== myUid) return;
@@ -487,7 +491,7 @@
               entry.orderCount += 1;
             }
             entry.totalQty += qty;
-            entry.totalSisi += qty * sisiCount;
+            entry.totalSisi += self.getKontribusiEntrySisi(order, k);
           });
         });
 
@@ -610,32 +614,133 @@
         var start = (this.requestPage - 1) * size;
         return this.filteredRequests.slice(start, start + size);
       },
+      changeModalItems: function () {
+        return this.getOrderProdukItems(this.changeModal.order);
+      },
+      changeModalIsMulti: function () {
+        return this.changeModalItems.length > 1;
+      },
       changeDraftTotal: function () {
+        var self = this;
         return (this.changeModal.rows || []).reduce(function (sum, r) {
-          return sum + Math.max(0, parseInt(r.qty, 10) || 0);
+          return sum + self.getChangeRowQty(r);
         }, 0);
       },
+      changePerItemSummary: function () {
+        var self = this;
+        return this.changeModalItems.map(function (it, idx) {
+          var key = it.itemId || 'item_' + (idx + 1);
+          var sum = (self.changeModal.rows || []).reduce(function (acc, r) {
+            return acc + Math.max(0, parseInt(r.itemQtys && r.itemQtys[key], 10) || 0);
+          }, 0);
+          var target = Number(it.jumlahProduk) || 0;
+          return {
+            itemId: key,
+            namaProduk: it.namaProduk,
+            sisiCount: Array.isArray(it.namaSisi) ? it.namaSisi.length : 0,
+            draft: sum,
+            target: target,
+            exceeds: sum > target
+          };
+        });
+      },
+      changePerItemValid: function () {
+        if (!this.changeModalIsMulti) return true;
+        return this.changePerItemSummary.every(function (it) {
+          return it.draft === it.target;
+        });
+      },
       changeTargetQty: function () {
-        return Number(this.changeModal.order && this.changeModal.order.jumlahProduk) || 0;
+        return this.getOrderTotalQty(this.changeModal.order);
       },
       changeModalSisiCount: function () {
         return this.getOrderSisiCount(this.changeModal.order);
       },
       changeDraftTotalSisi: function () {
-        return this.changeDraftTotal * this.changeModalSisiCount;
+        var self = this;
+        return (this.changeModal.rows || []).reduce(function (sum, r) {
+          return sum + self.getChangeRowSisi(r);
+        }, 0);
       },
       changeTargetSisi: function () {
-        return this.changeTargetQty * this.changeModalSisiCount;
+        return this.getOrderTotalSisi(this.changeModal.order);
       }
     },
     methods: {
+      getOrderProdukItems: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems) {
+          return global.ZcpPesananService.getOrderProdukItems(order);
+        }
+        return order && order.namaProduk
+          ? [
+              {
+                itemId: 'item_1',
+                produkId: order.produkId || '',
+                namaProduk: order.namaProduk || '',
+                namaTemplateSisi: order.namaTemplateSisi || '',
+                namaSisi: Array.isArray(order.namaSisi) ? order.namaSisi : [],
+                jumlahProduk: Number(order.jumlahProduk) || 0
+              }
+            ]
+          : [];
+      },
+      getOrderTotalQty: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderTotalQty) {
+          return global.ZcpPesananService.getOrderTotalQty(order);
+        }
+        return Number(order && order.jumlahProduk) || 0;
+      },
+      getOrderTotalSisi: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderTotalSisi) {
+          return global.ZcpPesananService.getOrderTotalSisi(order);
+        }
+        return (Number(order && order.jumlahProduk) || 0) * this.getOrderSisiCount(order);
+      },
+      getKontribusiEntrySisi: function (order, entry) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getKontribusiEntrySisi) {
+          return global.ZcpPesananService.getKontribusiEntrySisi(order, entry);
+        }
+        return (Number(entry && entry.qty) || 0) * this.getOrderSisiCount(order);
+      },
+      getChangeRowQty: function (row) {
+        if (!row) return 0;
+        if (this.changeModalIsMulti) {
+          return this.changeModalItems.reduce(function (sum, it, idx) {
+            var k = it.itemId || 'item_' + (idx + 1);
+            return sum + Math.max(0, parseInt(row.itemQtys && row.itemQtys[k], 10) || 0);
+          }, 0);
+        }
+        return Math.max(0, parseInt(row.qty, 10) || 0);
+      },
+      getChangeRowSisi: function (row) {
+        if (!row) return 0;
+        if (this.changeModalIsMulti) {
+          return this.changeModalItems.reduce(function (sum, it, idx) {
+            var k = it.itemId || 'item_' + (idx + 1);
+            var q = Math.max(0, parseInt(row.itemQtys && row.itemQtys[k], 10) || 0);
+            var sc = Array.isArray(it.namaSisi) ? it.namaSisi.length : 0;
+            return sum + q * sc;
+          }, 0);
+        }
+        return Math.max(0, parseInt(row.qty, 10) || 0) * this.changeModalSisiCount;
+      },
       getOrderSisiCount: function (order) {
+        var items = this.getOrderProdukItems(order);
+        if (items.length === 1) {
+          return Array.isArray(items[0].namaSisi) ? items[0].namaSisi.length : 0;
+        }
         return Array.isArray(order && order.namaSisi) ? order.namaSisi.length : 0;
+      },
+      getRequestEntrySisi: function (req, entry) {
+        if (!req || !entry) return 0;
+        var linked = req.pesananId ? this.pesananByIdMap[req.pesananId] : null;
+        if (linked) return this.getKontribusiEntrySisi(linked, entry);
+        return typeof entry.sisi === 'number' ? entry.sisi : 0;
       },
       getRequestSisiCount: function (req) {
         if (!req) return 0;
         var linked = req.pesananId ? this.pesananByIdMap[req.pesananId] : null;
-        return this.getOrderSisiCount(linked);
+        return this.getOrderTotalSisi(linked);
       },
       formatRupiah: function (amount) {
         var num = Math.max(0, Math.round(Number(amount) || 0));
@@ -699,7 +804,11 @@
         return found ? Number(found.qty) || 0 : 0;
       },
       getMySisiInOrder: function (order) {
-        return this.getMyQtyInOrder(order) * this.getOrderSisiCount(order);
+        var uid = this.currentUid;
+        var found = (order.kontribusi || []).find(function (k) {
+          return k.uid === uid;
+        });
+        return found ? this.getKontribusiEntrySisi(order, found) : 0;
       },
       canRequestChange: function (order) {
         if (!order || !order.statusSelesai) return false;
@@ -735,12 +844,21 @@
       },
       openChangeModal: function (order) {
         if (!this.canRequestChange(order)) return;
-        var existingMap = {};
+        var items = this.getOrderProdukItems(order);
         var existingByUid = {};
         (order.kontribusi || []).forEach(function (k) {
-          existingMap[k.uid] = Number(k.qty) || 0;
           existingByUid[k.uid] = k;
         });
+
+        function buildItemQtys(entry) {
+          var map = {};
+          var rawMap = entry && entry.itemQtys && typeof entry.itemQtys === 'object' ? entry.itemQtys : null;
+          items.forEach(function (it, idx) {
+            var key = it.itemId || 'item_' + (idx + 1);
+            map[key] = rawMap ? Math.max(0, parseInt(rawMap[key], 10) || 0) : 0;
+          });
+          return map;
+        }
 
         var rows = [];
         var seenUid = {};
@@ -748,11 +866,13 @@
           var uid = u.uid || u.id;
           if (!uid || seenUid[uid]) return;
           seenUid[uid] = true;
+          var existing = existingByUid[uid] || null;
           rows.push({
             uid: uid,
             nama: u.nama || u.email || 'Karyawan',
             role: u.role || 'karyawan',
-            qty: existingMap[uid] || 0
+            qty: existing ? Number(existing.qty) || 0 : 0,
+            itemQtys: buildItemQtys(existing)
           });
         });
 
@@ -763,7 +883,8 @@
               uid: uid,
               nama: item.nama || 'Karyawan',
               role: item.role || 'karyawan',
-              qty: Number(item.qty) || 0
+              qty: Number(item.qty) || 0,
+              itemQtys: buildItemQtys(item)
             });
           }
         });
@@ -790,8 +911,28 @@
         if (!order || this.changeModal.saving) return;
         this.changeModal.error = '';
 
-        var target = Number(order.jumlahProduk) || 0;
+        var target = this.getOrderTotalQty(order);
         var total = this.changeDraftTotal;
+        if (this.changeModalIsMulti) {
+          var mismatch = this.changePerItemSummary.find(function (it) {
+            return it.draft !== it.target;
+          });
+          if (mismatch) {
+            var itemMsg =
+              'Usulan untuk "' +
+              mismatch.namaProduk +
+              '" (' +
+              mismatch.draft +
+              ' pcs) harus sama persis dengan target (' +
+              mismatch.target +
+              ' pcs).';
+            this.changeModal.error = itemMsg;
+            if (global.ZcpAlert) {
+              global.ZcpAlert.error(itemMsg, 'Total Kontribusi Tidak Sesuai');
+            }
+            return;
+          }
+        }
         if (total !== target) {
           var msg =
             'Total kontribusi baru (' +
@@ -806,11 +947,25 @@
           return;
         }
 
+        var self = this;
+        var payloadEntries = (this.changeModal.rows || []).map(function (r) {
+          var entry = {
+            uid: r.uid,
+            nama: r.nama,
+            role: r.role,
+            qty: self.getChangeRowQty(r)
+          };
+          if (self.changeModalIsMulti) {
+            entry.itemQtys = Object.assign({}, r.itemQtys || {});
+          }
+          return entry;
+        });
+
         this.changeModal.saving = true;
         try {
           await global.ZcpBoronganService.createChangeRequest({
             order: order,
-            newKontribusi: this.changeModal.rows,
+            newKontribusi: payloadEntries,
             alasan: this.changeModal.alasan
           });
           this.changeModal.visible = false;
@@ -1375,12 +1530,25 @@
                   </td>
                   <td data-label="Pesanan & Produk">
                     <div style="font-weight: 700;">{{ order.namaPemesan }}</div>
-                    <div class="form-hint" style="margin-top: 2px;">
+                    <div v-if="getOrderProdukItems(order).length <= 1" class="form-hint" style="margin-top: 2px;">
                       {{ order.namaProduk }} &bull;
-                      <strong>{{ order.jumlahProduk }} pcs</strong> &times;
+                      <strong>{{ getOrderTotalQty(order) }} pcs</strong> &times;
                       <strong>{{ getOrderSisiCount(order) }} sisi</strong> =
-                      <strong>{{ (Number(order.jumlahProduk) || 0) * getOrderSisiCount(order) }} sisi</strong>
+                      <strong>{{ getOrderTotalSisi(order) }} sisi</strong>
                       <span v-if="order.namaAsalPesanan"> &bull; {{ order.namaAsalPesanan }}</span>
+                    </div>
+                    <div v-else class="form-hint" style="margin-top: 3px;">
+                      <div v-for="(it, pIdx) in getOrderProdukItems(order)" :key="it.itemId || pIdx">
+                        #{{ pIdx + 1 }} {{ it.namaProduk }}:
+                        <strong>{{ it.jumlahProduk }} pcs</strong> &times;
+                        <strong>{{ it.namaSisi.length }} sisi</strong> =
+                        <strong>{{ it.jumlahProduk * it.namaSisi.length }} sisi</strong>
+                      </div>
+                      <div style="margin-top: 2px;">
+                        Total: <strong>{{ getOrderTotalQty(order) }} pcs</strong> &bull;
+                        <strong>{{ getOrderTotalSisi(order) }} sisi</strong>
+                        <span v-if="order.namaAsalPesanan"> &bull; {{ order.namaAsalPesanan }}</span>
+                      </div>
                     </div>
                   </td>
                   <td class="sisi-cell" data-label="Kontribusi Karyawan">
@@ -1393,7 +1561,7 @@
                       >
                         {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
                         <span class="chip-sisi-sub">
-                          ({{ (Number(k.qty) || 0) * getOrderSisiCount(order) }} sisi)
+                          ({{ getKontribusiEntrySisi(order, k) }} sisi)
                         </span>
                       </span>
                     </div>
@@ -1709,8 +1877,8 @@
                         <div class="chips-wrap">
                           <span v-for="k in req.oldKontribusi" :key="'old_' + k.uid" class="chip">
                             {{ k.nama }}: {{ k.qty }} pcs
-                            <span v-if="getRequestSisiCount(req) > 0" class="chip-sisi-sub">
-                              ({{ (Number(k.qty) || 0) * getRequestSisiCount(req) }} sisi)
+                            <span v-if="getRequestEntrySisi(req, k) > 0" class="chip-sisi-sub">
+                              ({{ getRequestEntrySisi(req, k) }} sisi)
                             </span>
                           </span>
                         </div>
@@ -1725,8 +1893,8 @@
                             :class="{ 'is-me-chip': k.uid === currentUid }"
                           >
                             {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
-                            <span v-if="getRequestSisiCount(req) > 0" class="chip-sisi-sub">
-                              ({{ (Number(k.qty) || 0) * getRequestSisiCount(req) }} sisi)
+                            <span v-if="getRequestEntrySisi(req, k) > 0" class="chip-sisi-sub">
+                              ({{ getRequestEntrySisi(req, k) }} sisi)
                             </span>
                           </span>
                         </div>
@@ -1812,7 +1980,12 @@
                 <h3 class="modal-title">Ajukan Perubahan Kontribusi</h3>
                 <div class="form-hint">
                   {{ changeModal.order.namaPemesan }} — {{ changeModal.order.namaProduk }}
-                  ({{ changeTargetQty }} pcs &times; {{ changeModalSisiCount }} sisi = <strong>{{ changeTargetSisi }} sisi</strong>)
+                  <template v-if="!changeModalIsMulti">
+                    ({{ changeTargetQty }} pcs &times; {{ changeModalSisiCount }} sisi = <strong>{{ changeTargetSisi }} sisi</strong>)
+                  </template>
+                  <template v-else>
+                    ({{ changeTargetQty }} pcs &bull; <strong>{{ changeTargetSisi }} sisi</strong> dari {{ changeModalItems.length }} produk)
+                  </template>
                 </div>
               </div>
               <button
@@ -1837,7 +2010,7 @@
                   class="kontribusi-summary-bar"
                   :class="{
                     over: changeDraftTotal > changeTargetQty,
-                    complete: changeDraftTotal === changeTargetQty
+                    complete: changeDraftTotal === changeTargetQty && changePerItemValid
                   }"
                 >
                   <div class="kontribusi-summary-metrics">
@@ -1849,21 +2022,41 @@
                     </div>
                     <div class="kontribusi-summary-divider"></div>
                     <div>
-                      <div style="font-size: 11.5px; opacity: 0.85;">Total Sisi ({{ changeModalSisiCount }} sisi / pcs)</div>
+                      <div style="font-size: 11.5px; opacity: 0.85;">
+                        <template v-if="!changeModalIsMulti">Total Sisi ({{ changeModalSisiCount }} sisi / pcs)</template>
+                        <template v-else>Total Sisi</template>
+                      </div>
                       <div style="font-size: 18px; font-weight: 800;">
                         {{ changeDraftTotalSisi }} / {{ changeTargetSisi }} sisi
                       </div>
                     </div>
                   </div>
                   <div style="text-align: right; font-size: 12.5px; font-weight: 600;">
-                    <span v-if="changeDraftTotal === changeTargetQty">Total sesuai target</span>
+                    <span v-if="changeDraftTotal === changeTargetQty && changePerItemValid">Total sesuai target</span>
                     <span v-else-if="changeDraftTotal > changeTargetQty">
                       Kelebihan +{{ changeDraftTotal - changeTargetQty }} pcs
                     </span>
-                    <span v-else>
+                    <span v-else-if="changeDraftTotal < changeTargetQty">
                       Kurang {{ changeTargetQty - changeDraftTotal }} pcs
                     </span>
+                    <span v-else>Sesuaikan qty tiap produk</span>
                   </div>
+                </div>
+
+                <div v-if="changeModalIsMulti" class="kontribusi-multi-summary-chips">
+                  <span
+                    v-for="(itSum, sIdx) in changePerItemSummary"
+                    :key="itSum.itemId"
+                    class="chip"
+                    :class="{
+                      'is-done-chip': !itSum.exceeds && itSum.draft === itSum.target,
+                      'is-over-chip': itSum.exceeds
+                    }"
+                  >
+                    #{{ sIdx + 1 }} {{ itSum.namaProduk }}:
+                    <strong>{{ itSum.draft }}/{{ itSum.target }} pcs</strong>
+                    <span class="chip-sisi-sub">({{ itSum.sisiCount }} sisi)</span>
+                  </span>
                 </div>
 
                 <div class="kontribusi-list" style="margin-bottom: 14px;">
@@ -1871,12 +2064,24 @@
                     v-for="row in changeModal.rows"
                     :key="row.uid"
                     class="kontribusi-row"
+                    :class="{ 'kontribusi-multi-row': changeModalIsMulti }"
                   >
-                    <div class="kontribusi-staff-info">
-                      <strong>{{ row.nama }}</strong>
-                      <span class="role-badge" :class="row.role">{{ row.role }}</span>
+                    <div class="kontribusi-staff-info" :style="changeModalIsMulti ? 'width: 100%; justify-content: space-between;' : ''">
+                      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <strong>{{ row.nama }}</strong>
+                        <span class="role-badge" :class="row.role">{{ row.role }}</span>
+                      </div>
+                      <div v-if="changeModalIsMulti" class="kontribusi-qty-wrap">
+                        <span class="badge-count">{{ getChangeRowQty(row) }} pcs</span>
+                        <span
+                          class="kontribusi-sisi-calc"
+                          :class="{ 'is-active': getChangeRowSisi(row) > 0 }"
+                        >
+                          <strong>{{ getChangeRowSisi(row) }} sisi</strong>
+                        </span>
+                      </div>
                     </div>
-                    <div class="kontribusi-qty-wrap">
+                    <div v-if="!changeModalIsMulti" class="kontribusi-qty-wrap">
                       <span
                         class="kontribusi-sisi-calc"
                         :class="{ 'is-active': (parseInt(row.qty, 10) || 0) > 0 }"
@@ -1897,6 +2102,37 @@
                         :disabled="changeModal.saving"
                       />
                       <span class="form-hint">pcs</span>
+                    </div>
+                    <div v-else class="kontribusi-multi-items">
+                      <div
+                        v-for="(it, iIdx) in changeModalItems"
+                        :key="it.itemId || iIdx"
+                        class="kontribusi-item-input-box"
+                      >
+                        <div class="kontribusi-item-label">
+                          <span>#{{ iIdx + 1 }} {{ it.namaProduk }}</span>
+                          <span class="form-hint">{{ it.namaSisi.length }} sisi &bull; maks {{ it.jumlahProduk }}</span>
+                        </div>
+                        <div class="kontribusi-qty-wrap">
+                          <span
+                            class="kontribusi-sisi-calc"
+                            :class="{ 'is-active': (parseInt(row.itemQtys[it.itemId || ('item_' + (iIdx + 1))], 10) || 0) > 0 }"
+                          >
+                            {{ (Math.max(0, parseInt(row.itemQtys[it.itemId || ('item_' + (iIdx + 1))], 10) || 0)) * it.namaSisi.length }} sisi
+                          </span>
+                          <input
+                            v-model.number="row.itemQtys[it.itemId || ('item_' + (iIdx + 1))]"
+                            type="number"
+                            min="0"
+                            :max="it.jumlahProduk"
+                            step="1"
+                            class="form-control kontribusi-qty-input"
+                            style="width: 78px;"
+                            :disabled="changeModal.saving"
+                          />
+                          <span class="form-hint">pcs</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1927,7 +2163,7 @@
                 <button
                   type="submit"
                   class="btn btn-primary"
-                  :disabled="changeModal.saving || changeDraftTotal !== changeTargetQty"
+                  :disabled="changeModal.saving || changeDraftTotal !== changeTargetQty || !changePerItemValid"
                 >
                   <span v-if="changeModal.saving" class="spinner spinner-sm"></span>
                   <span>{{ changeModal.saving ? 'Mengirim...' : 'Ajukan Perubahan' }}</span>

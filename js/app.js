@@ -57,6 +57,7 @@
         user: null,
         currentPage: 'dashboard',
         defaultPageSize: 10,
+        showCompletedInOperasional: true,
         aiConfig: {
           geminiApiUrl:
             (global.ZcpSettingsService && global.ZcpSettingsService.DEFAULT_GEMINI_URL) ||
@@ -105,6 +106,7 @@
         sablonLimit: 150,
         hasMoreSablon: false,
         unsubAuth: null,
+        unsubSettings: null,
         unsubPesanan: null,
         unsubSablon: null,
         unsubBoronganRequests: null,
@@ -234,8 +236,17 @@
           }
         }
       },
-      onSettingsUpdated: function (newPageSize) {
-        this.defaultPageSize = newPageSize;
+      onSettingsUpdated: function (payload) {
+        if (payload && typeof payload === 'object') {
+          if (payload.defaultPageSize !== undefined) {
+            this.defaultPageSize = payload.defaultPageSize;
+          }
+          if (payload.showCompletedInOperasional !== undefined) {
+            this.showCompletedInOperasional = payload.showCompletedInOperasional !== false;
+          }
+        } else if (payload !== undefined) {
+          this.defaultPageSize = payload;
+        }
       },
       onAiConfigUpdated: function (cfg) {
         var defaultUrl =
@@ -451,13 +462,20 @@
         this.loadMasterAsalPesanan();
         this.loadMasterStatusShopee();
         this.loadUsers(false);
-        global.ZcpSettingsService.fetchSettings()
-          .then(function (cfg) {
-            self.defaultPageSize = cfg.defaultPageSize;
-          })
-          .catch(function () {
-            // Gunakan default 10 jika gagal membaca pengaturan
-          });
+        if (
+          global.ZcpSettingsService &&
+          typeof global.ZcpSettingsService.subscribeSettings === 'function'
+        ) {
+          this.unsubSettings = global.ZcpSettingsService.subscribeSettings(
+            function (cfg) {
+              self.defaultPageSize = cfg.defaultPageSize;
+              self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
+            },
+            function () {
+              // Gunakan default jika gagal membaca pengaturan
+            }
+          );
+        }
 
         if (role === 'superadmin' || role === 'admin') {
           global.ZcpSettingsService.fetchAiConfig()
@@ -674,6 +692,10 @@
         }
       },
       cleanupMasterSubscriptions: function () {
+        if (typeof this.unsubSettings === 'function') {
+          this.unsubSettings();
+          this.unsubSettings = null;
+        }
         if (typeof this.unsubPesanan === 'function') {
           this.unsubPesanan();
           this.unsubPesanan = null;
@@ -707,6 +729,8 @@
         this.hasMoreSablon = false;
         this.pesananLimit = 150;
         this.sablonLimit = 150;
+        this.defaultPageSize = 10;
+        this.showCompletedInOperasional = true;
         this.loadingProduk = false;
         this.loadingKategoriProduk = false;
         this.loadingExpedisi = false;

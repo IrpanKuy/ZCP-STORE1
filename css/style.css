@@ -2880,16 +2880,15 @@ textarea {
   z-index: 88;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  width: 48px;
   height: 48px;
-  padding: 0 18px;
-  border-radius: 999px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
   font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 700;
   box-shadow: 0 10px 28px rgba(37, 99, 235, 0.36);
   cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
@@ -2908,12 +2907,16 @@ textarea {
 }
 
 .ai-fab-icon {
-  font-size: 21px;
+  font-size: 23px;
+  line-height: 1;
 }
 
 .ai-fab-dot {
-  width: 9px;
-  height: 9px;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: #f59e0b;
   border: 2px solid #ffffff;
@@ -3621,8 +3624,9 @@ textarea {
   .ai-fab {
     right: 14px;
     bottom: 14px;
+    width: 44px;
     height: 44px;
-    padding: 0 14px;
+    padding: 0;
   }
 
   .ai-drawer {
@@ -5013,4 +5017,224 @@ textarea {
   .gaji-total-row td:empty {
     display: none;
   }
+}
+
+/* =========================================================
+   Pengaturan Checklist Card (Tampilan Operasional)
+   ========================================================= */
+.setting-checklist-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.setting-checklist-card:hover {
+  border-color: var(--accent-info);
+}
+
+.setting-checklist-card.checked {
+  border-color: var(--accent-success);
+  background: rgba(22, 163, 74, 0.06);
+}
+
+[data-theme="dark"] .setting-checklist-card.checked {
+  background: rgba(22, 163, 74, 0.14);
+}
+
+.setting-checklist-input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--accent-success);
+  cursor: pointer;
+}
+
+.setting-checklist-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-checklist-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* =========================================================
+   Multi-Produk pada Pesanan, Operasional & Kontribusi
+   ========================================================= */
+.pesanan-produk-section {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  background: var(--bg-surface-2);
+  margin-bottom: 16px;
+}
+
+.pesanan-produk-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pesanan-produk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pesanan-produk-block {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  background: var(--bg-surface);
+}
+
+.pesanan-produk-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.pesanan-produk-block-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pesanan-produk-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-info-soft);
+  color: var(--accent-info);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pesanan-produk-items-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pesanan-produk-cell-item + .pesanan-produk-cell-item {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.op-multi-produk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.op-multi-produk-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.op-produk-sisi-group + .op-produk-sisi-group {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.op-produk-sisi-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+}
+
+.kontribusi-multi-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.chip.is-done-chip {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #059669;
+}
+
+.chip.is-over-chip {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #dc2626;
+}
+
+[data-theme="dark"] .chip.is-done-chip {
+  color: #34d399;
+}
+
+[data-theme="dark"] .chip.is-over-chip {
+  color: #f87171;
+}
+
+.kontribusi-multi-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.kontribusi-multi-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.kontribusi-item-input-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+}
+
+.kontribusi-item-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
 }

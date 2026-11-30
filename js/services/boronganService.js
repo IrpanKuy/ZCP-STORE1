@@ -27,27 +27,44 @@
     return 0;
   }
 
-  function normalizeEntries(rawList) {
+  function normalizeEntries(rawList, orderMeta) {
     if (global.ZcpPesananService && global.ZcpPesananService.normalizeKontribusiList) {
-      return global.ZcpPesananService.normalizeKontribusiList(rawList);
+      return global.ZcpPesananService.normalizeKontribusiList(rawList, orderMeta);
     }
     return Array.isArray(rawList) ? rawList : [];
+  }
+
+  function areItemQtysEqual(mapA, mapB) {
+    var a = mapA && typeof mapA === 'object' ? mapA : {};
+    var b = mapB && typeof mapB === 'object' ? mapB : {};
+    var allKeys = {};
+    Object.keys(a).forEach(function (k) {
+      if ((Number(a[k]) || 0) > 0) allKeys[k] = true;
+    });
+    Object.keys(b).forEach(function (k) {
+      if ((Number(b[k]) || 0) > 0) allKeys[k] = true;
+    });
+    return Object.keys(allKeys).every(function (k) {
+      return (Number(a[k]) || 0) === (Number(b[k]) || 0);
+    });
   }
 
   function areKontribusiEqual(listA, listB) {
     var mapA = {};
     var mapB = {};
     listA.forEach(function (item) {
-      mapA[item.uid] = Number(item.qty) || 0;
+      mapA[item.uid] = item;
     });
     listB.forEach(function (item) {
-      mapB[item.uid] = Number(item.qty) || 0;
+      mapB[item.uid] = item;
     });
     var keysA = Object.keys(mapA);
     var keysB = Object.keys(mapB);
     if (keysA.length !== keysB.length) return false;
     return keysA.every(function (k) {
-      return mapA[k] === mapB[k];
+      if (!mapB[k]) return false;
+      if ((Number(mapA[k].qty) || 0) !== (Number(mapB[k].qty) || 0)) return false;
+      return areItemQtysEqual(mapA[k].itemQtys, mapB[k].itemQtys);
     });
   }
 
@@ -131,17 +148,41 @@
         );
       }
 
-      var oldList = normalizeEntries(order.kontribusi);
+      var oldList = normalizeEntries(order.kontribusi, order);
       if (oldList.length < 2) {
         throw new Error(
           'Pengajuan perubahan kontribusi hanya tersedia untuk pesanan dengan minimal 2 karyawan berkontribusi.'
         );
       }
 
-      var newList = normalizeEntries(params && params.newKontribusi);
+      var newList = normalizeEntries(params && params.newKontribusi, order);
       var newTotal = newList.reduce(function (sum, item) {
         return sum + (Number(item.qty) || 0);
       }, 0);
+
+      var orderItems =
+        global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems
+          ? global.ZcpPesananService.getOrderProdukItems(order)
+          : [];
+      if (orderItems.length > 1) {
+        for (var i = 0; i < orderItems.length; i++) {
+          var oItem = orderItems[i];
+          var itemSum = newList.reduce(function (sum, e) {
+            return sum + (e.itemQtys && e.itemQtys[oItem.itemId] ? Number(e.itemQtys[oItem.itemId]) : 0);
+          }, 0);
+          if (itemSum !== oItem.jumlahProduk) {
+            throw new Error(
+              'Total usulan untuk "' +
+                oItem.namaProduk +
+                '" (' +
+                itemSum +
+                ' pcs) harus sama persis dengan target (' +
+                oItem.jumlahProduk +
+                ' pcs).'
+            );
+          }
+        }
+      }
 
       if (newTotal !== Number(order.jumlahProduk)) {
         throw new Error(
@@ -233,7 +274,11 @@
         );
       }
 
-      var newEntries = normalizeEntries(req.newKontribusi);
+      var cachedOrder =
+        global.ZcpPesananService && global.ZcpPesananService.getCachedPesanan
+          ? global.ZcpPesananService.getCachedPesanan(req.pesananId)
+          : null;
+      var newEntries = normalizeEntries(req.newKontribusi, cachedOrder);
       var newUids = newEntries.map(function (k) {
         return k.uid;
       });

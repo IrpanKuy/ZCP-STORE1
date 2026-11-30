@@ -183,26 +183,43 @@
         for (var i = 0; i < items.length; i++) {
           var item = items[i] || {};
           var order = item.pesananId ? this.pesananByIdMap[item.pesananId] : null;
-          var produkId = (order && order.produkId) || '';
-          var namaProduk = (order && order.namaProduk) || item.namaProduk || '';
-          var matchedProd = null;
-          for (var pIdx = 0; pIdx < this.produkList.length; pIdx++) {
-            var p = this.produkList[pIdx];
-            if ((produkId && p.id === produkId) || (namaProduk && p.namaProduk === namaProduk)) {
-              matchedProd = p;
-              break;
+          var orderProds =
+            order && global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems
+              ? global.ZcpPesananService.getOrderProdukItems(order)
+              : [
+                  {
+                    produkId: (order && order.produkId) || '',
+                    namaProduk: (order && order.namaProduk) || item.namaProduk || '',
+                    kategoriId: (order && order.kategoriId) || '',
+                    namaKategori: (order && order.namaKategori) || ''
+                  }
+                ];
+          for (var oIdx = 0; oIdx < orderProds.length; oIdx++) {
+            var op = orderProds[oIdx] || {};
+            var produkId = op.produkId || '';
+            var namaProduk = op.namaProduk || item.namaProduk || '';
+            var matchedProd = null;
+            for (var pIdx = 0; pIdx < this.produkList.length; pIdx++) {
+              var p = this.produkList[pIdx];
+              if ((produkId && p.id === produkId) || (namaProduk && p.namaProduk === namaProduk)) {
+                matchedProd = p;
+                break;
+              }
             }
-          }
-          var katName = '';
-          if (matchedProd) {
-            katName = this.resolveKategoriByIdOrName(matchedProd.kategoriId, matchedProd.namaKategori);
-          }
-          if (!katName && order) {
-            katName = this.resolveKategoriByIdOrName(order.kategoriId, order.namaKategori);
-          }
-          if (katName && !seen[katName]) {
-            seen[katName] = true;
-            names.push(katName);
+            var katName = '';
+            if (matchedProd) {
+              katName = this.resolveKategoriByIdOrName(matchedProd.kategoriId, matchedProd.namaKategori);
+            }
+            if (!katName) {
+              katName = this.resolveKategoriByIdOrName(
+                op.kategoriId || (order && order.kategoriId),
+                op.namaKategori || (order && order.namaKategori)
+              );
+            }
+            if (katName && !seen[katName]) {
+              seen[katName] = true;
+              names.push(katName);
+            }
           }
         }
         return names;

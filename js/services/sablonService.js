@@ -87,6 +87,25 @@
   }
 
   function buildOrderSablonSlots(order) {
+    if (
+      global.ZcpPesananService &&
+      typeof global.ZcpPesananService.getOrderSideTargets === 'function'
+    ) {
+      var targets = global.ZcpPesananService.getOrderSideTargets(order);
+      if (targets.length) {
+        return targets.map(function (t) {
+          return {
+            key: t.progressKey,
+            label: t.progressKey,
+            targetQty: t.targetQty,
+            isGroup: false,
+            namaGrouping: '',
+            sides: [t.progressKey]
+          };
+        });
+      }
+    }
+
     var orderSides = Array.isArray(order && order.namaSisi) ? order.namaSisi : [];
     var seen = {};
     var slots = [];
@@ -99,6 +118,7 @@
       slots.push({
         key: clean,
         label: clean,
+        targetQty: Number(order && order.jumlahProduk) || 0,
         isGroup: false,
         namaGrouping: '',
         sides: [clean]

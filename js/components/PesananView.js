@@ -4,6 +4,23 @@
   global.ZcpComponents = global.ZcpComponents || {};
 
   var stagedFileSeq = 1;
+  var produkRowSeq = 1;
+
+  function makeProdukRow(overrides) {
+    var o = overrides && typeof overrides === 'object' ? overrides : {};
+    return {
+      localId: ++produkRowSeq,
+      itemId: o.itemId || '',
+      selectedProdukKey: o.selectedProdukKey || '',
+      snapshotProdukId: o.snapshotProdukId || '',
+      snapshotProdukName: o.snapshotProdukName || '',
+      snapshotKategoriId: o.snapshotKategoriId || '',
+      snapshotKategoriName: o.snapshotKategoriName || '',
+      selectedTemplateKey: o.selectedTemplateKey || '',
+      snapshotTemplate: o.snapshotTemplate || null,
+      jumlahProduk: Math.max(1, parseInt(o.jumlahProduk, 10) || 1)
+    };
+  }
 
   global.ZcpComponents.PesananView = {
     name: 'PesananView',
@@ -77,12 +94,7 @@
           selectedAsalKey: '',
           snapshotAsalId: '',
           snapshotAsalName: '',
-          selectedProdukKey: '',
-          snapshotProdukId: '',
-          snapshotProdukName: '',
-          selectedTemplateKey: '',
-          snapshotTemplate: null,
-          jumlahProduk: 1,
+          produkItems: [makeProdukRow()],
           selectedExpedisiKey: '',
           snapshotExpedisiId: '',
           snapshotExpedisiName: '',
@@ -137,11 +149,12 @@
         });
         var self = this;
         this.pesananList.forEach(function (o) {
-          var kName = self.resolveOrderKategoriName(o);
-          if (kName && !map[kName]) {
-            map[kName] = true;
-            names.push(kName);
-          }
+          self.getOrderKategoriNames(o).forEach(function (kName) {
+            if (kName && !map[kName]) {
+              map[kName] = true;
+              names.push(kName);
+            }
+          });
         });
         return names.sort();
       },
@@ -154,11 +167,14 @@
             names.push(p.namaProduk);
           }
         });
+        var self = this;
         this.pesananList.forEach(function (o) {
-          if (o.namaProduk && !map[o.namaProduk]) {
-            map[o.namaProduk] = true;
-            names.push(o.namaProduk);
-          }
+          self.getOrderProdukItems(o).forEach(function (item) {
+            if (item.namaProduk && !map[item.namaProduk]) {
+              map[item.namaProduk] = true;
+              names.push(item.namaProduk);
+            }
+          });
         });
         return names.sort();
       },
@@ -208,12 +224,20 @@
         var self = this;
 
         return this.pesananList.filter(function (order) {
-          var katName = self.resolveOrderKategoriName(order);
+          var items = self.getOrderProdukItems(order);
+          var katNames = self.getOrderKategoriNames(order);
           var shopeeName = self.resolveOrderStatusShopeeName(order);
           if (status === 'active' && order.statusSelesai) return false;
           if (status === 'done' && !order.statusSelesai) return false;
-          if (katFilter && katName !== katFilter) return false;
-          if (produk && order.namaProduk !== produk) return false;
+          if (katFilter && katNames.indexOf(katFilter) === -1) return false;
+          if (
+            produk &&
+            !items.some(function (it) {
+              return it.namaProduk === produk;
+            })
+          ) {
+            return false;
+          }
           if (asal && order.namaAsalPesanan !== asal) return false;
           if (shopeeFilter === '__empty__' && shopeeName) return false;
           if (shopeeFilter && shopeeFilter !== '__empty__' && shopeeName !== shopeeFilter) {
@@ -222,17 +246,35 @@
           if (!q) return true;
 
           var matchPemesan = (order.namaPemesan || '').toLowerCase().indexOf(q) !== -1;
-          var matchProduk = (order.namaProduk || '').toLowerCase().indexOf(q) !== -1;
-          var matchKategori = katName.toLowerCase().indexOf(q) !== -1;
+          var matchProduk =
+            (order.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
+            items.some(function (it) {
+              return (it.namaProduk || '').toLowerCase().indexOf(q) !== -1;
+            });
+          var matchKategori = katNames.some(function (kName) {
+            return kName.toLowerCase().indexOf(q) !== -1;
+          });
           var matchShopee = shopeeName.toLowerCase().indexOf(q) !== -1;
-          var matchTemplate = (order.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1;
+          var matchTemplate =
+            (order.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1 ||
+            items.some(function (it) {
+              return (it.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1;
+            });
           var matchAsal = (order.namaAsalPesanan || '').toLowerCase().indexOf(q) !== -1;
           var matchExpedisi = (order.namaExpedisi || '').toLowerCase().indexOf(q) !== -1;
           var matchCatatan = (order.catatan || '').toLowerCase().indexOf(q) !== -1;
           var matchSisi =
-            Array.isArray(order.namaSisi) &&
-            order.namaSisi.some(function (s) {
-              return String(s).toLowerCase().indexOf(q) !== -1;
+            (Array.isArray(order.namaSisi) &&
+              order.namaSisi.some(function (s) {
+                return String(s).toLowerCase().indexOf(q) !== -1;
+              })) ||
+            items.some(function (it) {
+              return (
+                Array.isArray(it.namaSisi) &&
+                it.namaSisi.some(function (s) {
+                  return String(s).toLowerCase().indexOf(q) !== -1;
+                })
+              );
             });
 
           return (
@@ -254,15 +296,10 @@
         var start = (this.currentPage - 1) * size;
         return this.filteredList.slice(start, start + size);
       },
-      selectedProdukObj: function () {
-        var key = this.form.selectedProdukKey;
-        if (!key || key === '__snapshot__') return null;
-        for (var i = 0; i < this.produkList.length; i++) {
-          if (this.produkList[i].id === key) {
-            return this.produkList[i];
-          }
-        }
-        return null;
+      formTotalPcs: function () {
+        return (this.form.produkItems || []).reduce(function (sum, row) {
+          return sum + Math.max(0, parseInt(row.jumlahProduk, 10) || 0);
+        }, 0);
       },
       selectedExpedisiObj: function () {
         var key = this.form.selectedExpedisiKey;
@@ -294,37 +331,13 @@
         }
         return null;
       },
-      availableTemplates: function () {
-        if (!this.selectedProdukObj) return [];
-        if (global.ZcpMasterService && global.ZcpMasterService.normalizeTemplateSisiList) {
-          return global.ZcpMasterService.normalizeTemplateSisiList(
-            this.selectedProdukObj.templateSisi,
-            this.selectedProdukObj.namaSisi
-          );
-        }
-        return Array.isArray(this.selectedProdukObj.templateSisi)
-          ? this.selectedProdukObj.templateSisi
-          : [];
-      },
-      selectedTemplateObj: function () {
-        var key = this.form.selectedTemplateKey;
-        if (!key) return null;
-        if (key === '__snapshot_tpl__') {
-          return this.form.snapshotTemplate || null;
-        }
-        for (var i = 0; i < this.availableTemplates.length; i++) {
-          if (this.availableTemplates[i].id === key) {
-            return this.availableTemplates[i];
-          }
-        }
-        return null;
-      },
       masterMissingWarning: function () {
         return !this.produkList.length || !this.expedisiList.length || !this.asalPesananList.length;
       },
       totalPcsCount: function () {
+        var self = this;
         return this.pesananList.reduce(function (sum, item) {
-          return sum + (Number(item.jumlahProduk) || 0);
+          return sum + self.getOrderTotalQty(item);
         }, 0);
       },
       activeOrdersCount: function () {
@@ -348,6 +361,32 @@
       formatFileSize: function (bytes) {
         return global.ZcpPesananService.formatFileSize(bytes);
       },
+      getOrderProdukItems: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderProdukItems) {
+          return global.ZcpPesananService.getOrderProdukItems(order);
+        }
+        return order && order.namaProduk
+          ? [
+              {
+                itemId: 'item_1',
+                produkId: order.produkId || '',
+                namaProduk: order.namaProduk || '',
+                kategoriId: order.kategoriId || '',
+                namaKategori: order.namaKategori || '',
+                templateSisiId: order.templateSisiId || '',
+                namaTemplateSisi: order.namaTemplateSisi || '',
+                namaSisi: Array.isArray(order.namaSisi) ? order.namaSisi : [],
+                jumlahProduk: Number(order.jumlahProduk) || 0
+              }
+            ]
+          : [];
+      },
+      getOrderTotalQty: function (order) {
+        if (global.ZcpPesananService && global.ZcpPesananService.getOrderTotalQty) {
+          return global.ZcpPesananService.getOrderTotalQty(order);
+        }
+        return Number(order && order.jumlahProduk) || 0;
+      },
       resolveKategoriByIdOrName: function (kategoriId, fallbackName) {
         if (kategoriId) {
           for (var i = 0; i < this.kategoriProdukList.length; i++) {
@@ -358,12 +397,12 @@
         }
         return fallbackName || '';
       },
-      resolveOrderKategoriName: function (order) {
-        if (!order) return '';
+      resolveItemKategoriName: function (item, order) {
+        if (!item) return '';
         var matchedProd = null;
         for (var i = 0; i < this.produkList.length; i++) {
           var p = this.produkList[i];
-          if ((order.produkId && p.id === order.produkId) || (order.namaProduk && p.namaProduk === order.namaProduk)) {
+          if ((item.produkId && p.id === item.produkId) || (item.namaProduk && p.namaProduk === item.namaProduk)) {
             matchedProd = p;
             break;
           }
@@ -372,7 +411,74 @@
           var fromProd = this.resolveKategoriByIdOrName(matchedProd.kategoriId, matchedProd.namaKategori);
           if (fromProd) return fromProd;
         }
-        return this.resolveKategoriByIdOrName(order.kategoriId, order.namaKategori);
+        return this.resolveKategoriByIdOrName(
+          item.kategoriId || (order && order.kategoriId),
+          item.namaKategori || (order && order.namaKategori)
+        );
+      },
+      getOrderKategoriNames: function (order) {
+        var self = this;
+        var seen = {};
+        var list = [];
+        this.getOrderProdukItems(order).forEach(function (item) {
+          var kName = self.resolveItemKategoriName(item, order);
+          if (kName && !seen[kName]) {
+            seen[kName] = true;
+            list.push(kName);
+          }
+        });
+        return list;
+      },
+      resolveOrderKategoriName: function (order) {
+        return this.getOrderKategoriNames(order)[0] || '';
+      },
+      getProdukObjForRow: function (row) {
+        var key = row && row.selectedProdukKey;
+        if (!key || key === '__snapshot__') return null;
+        for (var i = 0; i < this.produkList.length; i++) {
+          if (this.produkList[i].id === key) {
+            return this.produkList[i];
+          }
+        }
+        return null;
+      },
+      getAvailableTemplatesForRow: function (row) {
+        var prod = this.getProdukObjForRow(row);
+        if (!prod) return [];
+        if (global.ZcpMasterService && global.ZcpMasterService.normalizeTemplateSisiList) {
+          return global.ZcpMasterService.normalizeTemplateSisiList(
+            prod.templateSisi,
+            prod.namaSisi
+          );
+        }
+        return Array.isArray(prod.templateSisi) ? prod.templateSisi : [];
+      },
+      getSelectedTemplateForRow: function (row) {
+        var key = row && row.selectedTemplateKey;
+        if (!key) return null;
+        if (key === '__snapshot_tpl__') {
+          return row.snapshotTemplate || null;
+        }
+        var tpls = this.getAvailableTemplatesForRow(row);
+        for (var i = 0; i < tpls.length; i++) {
+          if (tpls[i].id === key) {
+            return tpls[i];
+          }
+        }
+        return null;
+      },
+      addProdukRow: function () {
+        if (this.saving) return;
+        this.form.produkItems.push(makeProdukRow());
+      },
+      removeProdukRow: function (idx) {
+        if (this.saving || this.form.produkItems.length <= 1) return;
+        this.form.produkItems.splice(idx, 1);
+      },
+      onProdukItemChange: function (row) {
+        if (!row) return;
+        var tpls = this.getAvailableTemplatesForRow(row);
+        row.selectedTemplateKey = tpls.length === 1 ? tpls[0].id : '';
       },
       resolveOrderStatusShopeeName: function (order) {
         if (!order) return '';
@@ -430,12 +536,7 @@
           selectedAsalKey: '',
           snapshotAsalId: '',
           snapshotAsalName: '',
-          selectedProdukKey: '',
-          snapshotProdukId: '',
-          snapshotProdukName: '',
-          selectedTemplateKey: '',
-          snapshotTemplate: null,
-          jumlahProduk: 1,
+          produkItems: [makeProdukRow()],
           selectedExpedisiKey: '',
           snapshotExpedisiId: '',
           snapshotExpedisiName: '',
@@ -464,9 +565,7 @@
         this.resetForm();
         this.editingOrder = order;
 
-        var matchedProduk = this.produkList.find(function (p) {
-          return p.id === order.produkId || p.namaProduk === order.namaProduk;
-        });
+        var self = this;
         var matchedExpedisi = this.expedisiList.find(function (e) {
           return e.id === order.expedisiId || e.namaExpedisi === order.namaExpedisi;
         });
@@ -480,32 +579,46 @@
           );
         });
 
-        var tplKey = '';
-        var snapshotTpl = {
-          id: order.templateSisiId || '__snapshot_tpl__',
-          namaTemplate: order.namaTemplateSisi || 'Template Tersimpan',
-          sisiList: Array.isArray(order.namaSisi) ? order.namaSisi.slice() : [],
-          groupings: Array.isArray(order.sisiGroupings) ? order.sisiGroupings.slice() : []
-        };
-
-        if (matchedProduk) {
-          var tpls =
-            global.ZcpMasterService && global.ZcpMasterService.normalizeTemplateSisiList
-              ? global.ZcpMasterService.normalizeTemplateSisiList(
-                  matchedProduk.templateSisi,
-                  matchedProduk.namaSisi
-                )
-              : [];
-          var matchedTpl = tpls.find(function (t) {
-            return (
-              (order.templateSisiId && t.id === order.templateSisiId) ||
-              (order.namaTemplateSisi && t.namaTemplate === order.namaTemplateSisi)
-            );
+        var existingItems = this.getOrderProdukItems(order);
+        var mappedRows = existingItems.map(function (it, idx) {
+          var matchedProd = self.produkList.find(function (p) {
+            return (it.produkId && p.id === it.produkId) || (it.namaProduk && p.namaProduk === it.namaProduk);
           });
-          tplKey = matchedTpl ? matchedTpl.id : '__snapshot_tpl__';
-        } else {
-          tplKey = '__snapshot_tpl__';
-        }
+          var snapshotTpl = {
+            id: it.templateSisiId || '__snapshot_tpl__',
+            namaTemplate: it.namaTemplateSisi || 'Template Tersimpan',
+            sisiList: Array.isArray(it.namaSisi) ? it.namaSisi.slice() : [],
+            groupings: Array.isArray(it.sisiGroupings) ? it.sisiGroupings.slice() : []
+          };
+          var tplKey = '__snapshot_tpl__';
+          if (matchedProd) {
+            var tpls =
+              global.ZcpMasterService && global.ZcpMasterService.normalizeTemplateSisiList
+                ? global.ZcpMasterService.normalizeTemplateSisiList(
+                    matchedProd.templateSisi,
+                    matchedProd.namaSisi
+                  )
+                : [];
+            var matchedTpl = tpls.find(function (t) {
+              return (
+                (it.templateSisiId && t.id === it.templateSisiId) ||
+                (it.namaTemplateSisi && t.namaTemplate === it.namaTemplateSisi)
+              );
+            });
+            tplKey = matchedTpl ? matchedTpl.id : '__snapshot_tpl__';
+          }
+          return makeProdukRow({
+            itemId: it.itemId || 'item_' + (idx + 1),
+            selectedProdukKey: matchedProd ? matchedProd.id : '__snapshot__',
+            snapshotProdukId: it.produkId || '',
+            snapshotProdukName: it.namaProduk || '',
+            snapshotKategoriId: it.kategoriId || '',
+            snapshotKategoriName: it.namaKategori || '',
+            selectedTemplateKey: tplKey,
+            snapshotTemplate: snapshotTpl,
+            jumlahProduk: Number(it.jumlahProduk) || 1
+          });
+        });
 
         this.form = {
           namaPemesan: order.namaPemesan || '',
@@ -516,12 +629,7 @@
             : '',
           snapshotAsalId: order.asalPesananId || '',
           snapshotAsalName: order.namaAsalPesanan || '',
-          selectedProdukKey: matchedProduk ? matchedProduk.id : '__snapshot__',
-          snapshotProdukId: order.produkId || '',
-          snapshotProdukName: order.namaProduk || '',
-          selectedTemplateKey: tplKey,
-          snapshotTemplate: snapshotTpl,
-          jumlahProduk: Number(order.jumlahProduk) || 1,
+          produkItems: mappedRows.length ? mappedRows : [makeProdukRow()],
           selectedExpedisiKey: matchedExpedisi ? matchedExpedisi.id : '__snapshot__',
           snapshotExpedisiId: order.expedisiId || '',
           snapshotExpedisiName: order.namaExpedisi || '',
@@ -554,10 +662,6 @@
         if (this.saving) return;
         this.revokeAllStagedPreviews();
         this.modalOpen = false;
-      },
-      onProdukChange: function () {
-        var tpls = this.availableTemplates;
-        this.form.selectedTemplateKey = tpls.length === 1 ? tpls[0].id : '';
       },
       triggerFilePicker: function () {
         if (this.saving) return;
@@ -659,30 +763,63 @@
           return;
         }
 
-        var produkId = '';
-        var namaProduk = '';
-        if (this.selectedProdukObj) {
-          produkId = this.selectedProdukObj.id;
-          namaProduk = this.selectedProdukObj.namaProduk;
-        } else if (this.form.selectedProdukKey === '__snapshot__') {
-          produkId = this.form.snapshotProdukId;
-          namaProduk = this.form.snapshotProdukName;
-        }
-        if (!namaProduk) {
-          this.formError = 'Silakan pilih produk terlebih dahulu.';
+        var rows = Array.isArray(this.form.produkItems) ? this.form.produkItems : [];
+        if (!rows.length) {
+          this.formError = 'Tambahkan minimal 1 produk pada pesanan ini.';
           return;
         }
 
-        var tpl = this.selectedTemplateObj;
-        if (!tpl || !Array.isArray(tpl.sisiList) || !tpl.sisiList.length) {
-          this.formError = 'Silakan pilih 1 template sisi sablon.';
-          return;
-        }
+        var builtItems = [];
+        for (var rIdx = 0; rIdx < rows.length; rIdx++) {
+          var row = rows[rIdx];
+          var rowLabel = rows.length > 1 ? 'Produk #' + (rIdx + 1) + ': ' : '';
+          var prodObj = this.getProdukObjForRow(row);
+          var pId = '';
+          var pName = '';
+          var katId = '';
+          var katName = '';
 
-        var jumlah = parseInt(this.form.jumlahProduk, 10);
-        if (!jumlah || jumlah < 1) {
-          this.formError = 'Jumlah produk minimal 1 pcs.';
-          return;
+          if (prodObj) {
+            pId = prodObj.id;
+            pName = prodObj.namaProduk;
+            katId = prodObj.kategoriId || '';
+            katName = this.resolveKategoriByIdOrName(prodObj.kategoriId, prodObj.namaKategori);
+          } else if (row.selectedProdukKey === '__snapshot__') {
+            pId = row.snapshotProdukId;
+            pName = row.snapshotProdukName;
+            katId = row.snapshotKategoriId || '';
+            katName = this.resolveKategoriByIdOrName(row.snapshotKategoriId, row.snapshotKategoriName);
+          }
+
+          if (!pName) {
+            this.formError = rowLabel + 'Silakan pilih produk terlebih dahulu.';
+            return;
+          }
+
+          var tpl = this.getSelectedTemplateForRow(row);
+          if (!tpl || !Array.isArray(tpl.sisiList) || !tpl.sisiList.length) {
+            this.formError = rowLabel + 'Silakan pilih 1 template sisi sablon.';
+            return;
+          }
+
+          var qty = parseInt(row.jumlahProduk, 10);
+          if (!qty || qty < 1) {
+            this.formError = rowLabel + 'Jumlah produk minimal 1 pcs.';
+            return;
+          }
+
+          builtItems.push({
+            itemId: row.itemId || 'item_' + (rIdx + 1),
+            produkId: pId,
+            namaProduk: pName,
+            kategoriId: katId,
+            namaKategori: katName,
+            templateSisiId: tpl.id === '__snapshot_tpl__' ? '' : tpl.id,
+            namaTemplateSisi: tpl.namaTemplate,
+            namaSisi: tpl.sisiList.slice(),
+            sisiGroupings: [],
+            jumlahProduk: qty
+          });
         }
 
         var expedisiId = '';
@@ -738,19 +875,6 @@
           });
           var mergedFiles = keptExisting.concat(uploadedFiles);
 
-          var kategoriId = '';
-          var namaKategori = '';
-          if (this.selectedProdukObj) {
-            kategoriId = this.selectedProdukObj.kategoriId || '';
-            namaKategori = this.resolveKategoriByIdOrName(
-              this.selectedProdukObj.kategoriId,
-              this.selectedProdukObj.namaKategori
-            );
-          } else if (this.editingOrder) {
-            kategoriId = this.editingOrder.kategoriId || '';
-            namaKategori = this.resolveOrderKategoriName(this.editingOrder);
-          }
-
           var statusShopeeId = '';
           var namaStatusShopee = '';
           if (this.selectedStatusShopeeObj) {
@@ -765,15 +889,7 @@
             namaPemesan: namaPemesan,
             asalPesananId: asalPesananId,
             namaAsalPesanan: namaAsalPesanan,
-            produkId: produkId,
-            namaProduk: namaProduk,
-            kategoriId: kategoriId,
-            namaKategori: namaKategori,
-            templateSisiId: tpl.id === '__snapshot_tpl__' ? '' : tpl.id,
-            namaTemplateSisi: tpl.namaTemplate,
-            namaSisi: tpl.sisiList.slice(),
-            sisiGroupings: [],
-            jumlahProduk: jumlah,
+            produkItems: builtItems,
             fileDesigns: mergedFiles,
             expedisiId: expedisiId,
             namaExpedisi: namaExpedisi,
@@ -1111,27 +1227,44 @@
                     </div>
                   </td>
                   <td class="sisi-cell" data-label="Produk & Template">
-                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
-                      <strong>{{ order.namaProduk }}</strong>
-                      <span v-if="resolveOrderKategoriName(order)" class="kategori-badge">
-                        {{ resolveOrderKategoriName(order) }}
-                      </span>
-                      <span v-if="order.namaTemplateSisi" class="template-badge">
-                        {{ order.namaTemplateSisi }}
-                      </span>
-                    </div>
-                    <div class="chips-wrap">
-                      <span
-                        v-for="(sisi, sIdx) in order.namaSisi"
-                        :key="sIdx"
-                        class="chip"
+                    <div class="pesanan-produk-items-cell">
+                      <div
+                        v-for="(item, pIdx) in getOrderProdukItems(order)"
+                        :key="item.itemId || pIdx"
+                        class="pesanan-produk-cell-item"
                       >
-                        {{ sisi }}
-                      </span>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px;">
+                          <span v-if="getOrderProdukItems(order).length > 1" class="pesanan-produk-index">
+                            #{{ pIdx + 1 }}
+                          </span>
+                          <strong>{{ item.namaProduk }}</strong>
+                          <span v-if="getOrderProdukItems(order).length > 1" class="badge-count" style="font-size: 11px;">
+                            {{ item.jumlahProduk }} pcs
+                          </span>
+                          <span v-if="resolveItemKategoriName(item, order)" class="kategori-badge">
+                            {{ resolveItemKategoriName(item, order) }}
+                          </span>
+                          <span v-if="item.namaTemplateSisi" class="template-badge">
+                            {{ item.namaTemplateSisi }}
+                          </span>
+                        </div>
+                        <div class="chips-wrap">
+                          <span
+                            v-for="(sisi, sIdx) in item.namaSisi"
+                            :key="sIdx"
+                            class="chip"
+                          >
+                            {{ sisi }}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td data-label="Jumlah">
-                    <span class="badge-count">{{ order.jumlahProduk }} pcs</span>
+                    <span class="badge-count">{{ getOrderTotalQty(order) }} pcs</span>
+                    <div v-if="getOrderProdukItems(order).length > 1" class="form-hint" style="margin-top: 3px;">
+                      {{ getOrderProdukItems(order).length }} produk
+                    </div>
                   </td>
                   <td data-label="File Design">
                     <button
@@ -1357,85 +1490,6 @@
 
                 <div class="form-row-2">
                   <div class="form-group">
-                    <label class="form-label" for="pesanan-produk">
-                      Nama Produk <span class="required">*</span>
-                    </label>
-                    <select
-                      id="pesanan-produk"
-                      v-model="form.selectedProdukKey"
-                      class="form-select"
-                      :disabled="saving"
-                      @change="onProdukChange"
-                      required
-                    >
-                      <option value="" disabled>-- Pilih Produk --</option>
-                      <option
-                        v-if="form.selectedProdukKey === '__snapshot__'"
-                        value="__snapshot__"
-                      >
-                        {{ form.snapshotProdukName }} (Master dihapus)
-                      </option>
-                      <option
-                        v-for="p in produkList"
-                        :key="p.id"
-                        :value="p.id"
-                      >
-                        {{ p.namaProduk }} ({{ getProductTemplateCount(p) }} template)
-                      </option>
-                    </select>
-                  </div>
-
-                  <div class="form-group">
-                    <label class="form-label" for="pesanan-jumlah">
-                      Jumlah Produk (pcs) <span class="required">*</span>
-                    </label>
-                    <input
-                      id="pesanan-jumlah"
-                      v-model.number="form.jumlahProduk"
-                      type="number"
-                      min="1"
-                      step="1"
-                      class="form-control"
-                      placeholder="Contoh: 20"
-                      :disabled="saving"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div class="form-row-2">
-                  <!-- Pilih 1 Template Sisi (Single Select) -->
-                  <div class="form-group">
-                    <label class="form-label" for="pesanan-template-sisi">
-                      Pilih Template Sisi <span class="required">*</span>
-                    </label>
-                    <select
-                      id="pesanan-template-sisi"
-                      v-model="form.selectedTemplateKey"
-                      class="form-select"
-                      :disabled="saving || !form.selectedProdukKey"
-                      required
-                    >
-                      <option value="" disabled>
-                        {{ form.selectedProdukKey ? '-- Pilih 1 Template Sisi --' : '-- Pilih produk dulu --' }}
-                      </option>
-                      <option
-                        v-if="form.selectedTemplateKey === '__snapshot_tpl__' && form.snapshotTemplate"
-                        value="__snapshot_tpl__"
-                      >
-                        {{ form.snapshotTemplate.namaTemplate }} (Tersimpan)
-                      </option>
-                      <option
-                        v-for="tpl in availableTemplates"
-                        :key="tpl.id"
-                        :value="tpl.id"
-                      >
-                        {{ tpl.namaTemplate }} ({{ tpl.sisiList.length }} sisi)
-                      </option>
-                    </select>
-                  </div>
-
-                  <div class="form-group">
                     <label class="form-label" for="pesanan-expedisi">
                       Expedisi <span class="required">*</span>
                     </label>
@@ -1462,45 +1516,203 @@
                       </option>
                     </select>
                   </div>
-                </div>
 
-                <div class="form-group">
-                  <label class="form-label" for="pesanan-status-shopee">
-                    Status Pesanan Shopee (Opsional)
-                  </label>
-                  <select
-                    id="pesanan-status-shopee"
-                    v-model="form.selectedStatusShopeeKey"
-                    class="form-select"
-                    :disabled="saving"
-                  >
-                    <option value="">-- Tidak Ada / Belum Diatur --</option>
-                    <option
-                      v-if="form.selectedStatusShopeeKey === '__snapshot__'"
-                      value="__snapshot__"
+                  <div class="form-group">
+                    <label class="form-label" for="pesanan-status-shopee">
+                      Status Pesanan Shopee (Opsional)
+                    </label>
+                    <select
+                      id="pesanan-status-shopee"
+                      v-model="form.selectedStatusShopeeKey"
+                      class="form-select"
+                      :disabled="saving"
                     >
-                      {{ form.snapshotStatusShopeeName }} (Master dihapus)
-                    </option>
-                    <option
-                      v-for="st in statusShopeeList"
-                      :key="st.id"
-                      :value="st.id"
-                    >
-                      {{ st.namaStatus }}
-                    </option>
-                  </select>
-                </div>
-
-                <!-- Preview Sisi dari Template Terpilih -->
-                <div v-if="selectedTemplateObj" class="template-preview-box">
-                  <div class="template-preview-head">
-                    <strong>Sisi pada Template "{{ selectedTemplateObj.namaTemplate }}"</strong>
-                    <span class="badge-count">{{ selectedTemplateObj.sisiList.length }} sisi</span>
+                      <option value="">-- Tidak Ada / Belum Diatur --</option>
+                      <option
+                        v-if="form.selectedStatusShopeeKey === '__snapshot__'"
+                        value="__snapshot__"
+                      >
+                        {{ form.snapshotStatusShopeeName }} (Master dihapus)
+                      </option>
+                      <option
+                        v-for="st in statusShopeeList"
+                        :key="st.id"
+                        :value="st.id"
+                      >
+                        {{ st.namaStatus }}
+                      </option>
+                    </select>
                   </div>
-                  <div class="chips-wrap" style="margin-top: 6px;">
-                    <span v-for="(sisi, sIdx) in selectedTemplateObj.sisiList" :key="sIdx" class="chip">
-                      {{ sisi }}
-                    </span>
+                </div>
+
+                <!-- Daftar Produk Dinamis (Bisa tambah & kurang secara fleksibel) -->
+                <div class="pesanan-produk-section">
+                  <div class="pesanan-produk-section-head">
+                    <div>
+                      <div class="form-label" style="margin-bottom: 2px;">
+                        Daftar Produk Pesanan <span class="required">*</span>
+                      </div>
+                      <div class="form-hint">
+                        {{ form.produkItems.length }} produk &bull; Total keseluruhan:
+                        <strong>{{ formTotalPcs }} pcs</strong>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      :disabled="saving"
+                      @click="addProdukRow"
+                    >
+                      <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
+                      <span>Tambah Produk</span>
+                    </button>
+                  </div>
+
+                  <div class="pesanan-produk-list">
+                    <div
+                      v-for="(row, rIdx) in form.produkItems"
+                      :key="row.localId"
+                      class="pesanan-produk-block"
+                    >
+                      <div class="pesanan-produk-block-head">
+                        <div class="pesanan-produk-block-title">
+                          <span class="pesanan-produk-index">#{{ rIdx + 1 }}</span>
+                          <span>
+                            {{
+                              getProdukObjForRow(row)
+                                ? getProdukObjForRow(row).namaProduk
+                                : (row.selectedProdukKey === '__snapshot__' && row.snapshotProdukName)
+                                  ? row.snapshotProdukName
+                                  : 'Produk Baru'
+                            }}
+                          </span>
+                          <span class="badge-count" style="font-size: 11px;">
+                            {{ Math.max(0, parseInt(row.jumlahProduk, 10) || 0) }} pcs
+                          </span>
+                        </div>
+                        <button
+                          v-if="form.produkItems.length > 1"
+                          type="button"
+                          class="btn btn-danger btn-sm"
+                          :disabled="saving"
+                          @click="removeProdukRow(rIdx)"
+                        >
+                          <span class="material-symbols-rounded" style="font-size: 15px;">delete</span>
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label class="form-label" :for="'pesanan-produk-' + row.localId">
+                            Nama Produk <span class="required">*</span>
+                          </label>
+                          <select
+                            :id="'pesanan-produk-' + row.localId"
+                            v-model="row.selectedProdukKey"
+                            class="form-select"
+                            :disabled="saving"
+                            required
+                            @change="onProdukItemChange(row)"
+                          >
+                            <option value="" disabled>-- Pilih Produk --</option>
+                            <option
+                              v-if="row.selectedProdukKey === '__snapshot__'"
+                              value="__snapshot__"
+                            >
+                              {{ row.snapshotProdukName }} (Master dihapus)
+                            </option>
+                            <option
+                              v-for="p in produkList"
+                              :key="p.id"
+                              :value="p.id"
+                            >
+                              {{ p.namaProduk }} ({{ getProductTemplateCount(p) }} template)
+                            </option>
+                          </select>
+                        </div>
+
+                        <div class="form-group">
+                          <label class="form-label" :for="'pesanan-jumlah-' + row.localId">
+                            Jumlah Produk (pcs) <span class="required">*</span>
+                          </label>
+                          <input
+                            :id="'pesanan-jumlah-' + row.localId"
+                            v-model.number="row.jumlahProduk"
+                            type="number"
+                            min="1"
+                            step="1"
+                            class="form-control"
+                            placeholder="Contoh: 20"
+                            :disabled="saving"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label" :for="'pesanan-template-' + row.localId">
+                          Pilih Template Sisi <span class="required">*</span>
+                        </label>
+                        <select
+                          :id="'pesanan-template-' + row.localId"
+                          v-model="row.selectedTemplateKey"
+                          class="form-select"
+                          :disabled="saving || !row.selectedProdukKey"
+                          required
+                        >
+                          <option value="" disabled>
+                            {{ row.selectedProdukKey ? '-- Pilih 1 Template Sisi --' : '-- Pilih produk dulu --' }}
+                          </option>
+                          <option
+                            v-if="row.selectedTemplateKey === '__snapshot_tpl__' && row.snapshotTemplate"
+                            value="__snapshot_tpl__"
+                          >
+                            {{ row.snapshotTemplate.namaTemplate }} (Tersimpan)
+                          </option>
+                          <option
+                            v-for="tpl in getAvailableTemplatesForRow(row)"
+                            :key="tpl.id"
+                            :value="tpl.id"
+                          >
+                            {{ tpl.namaTemplate }} ({{ tpl.sisiList.length }} sisi)
+                          </option>
+                        </select>
+                      </div>
+
+                      <!-- Preview Sisi dari Template Terpilih pada Item Ini -->
+                      <div
+                        v-if="getSelectedTemplateForRow(row)"
+                        class="template-preview-box"
+                        style="margin-top: 10px; margin-bottom: 0;"
+                      >
+                        <div class="template-preview-head">
+                          <strong>Sisi pada Template "{{ getSelectedTemplateForRow(row).namaTemplate }}"</strong>
+                          <span class="badge-count">{{ getSelectedTemplateForRow(row).sisiList.length }} sisi</span>
+                        </div>
+                        <div class="chips-wrap" style="margin-top: 6px;">
+                          <span
+                            v-for="(sisi, sIdx) in getSelectedTemplateForRow(row).sisiList"
+                            :key="sIdx"
+                            class="chip"
+                          >
+                            {{ sisi }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      :disabled="saving"
+                      @click="addProdukRow"
+                    >
+                      <span class="material-symbols-rounded" style="font-size: 16px;">add_circle</span>
+                      <span>Tambah Produk Lain</span>
+                    </button>
                   </div>
                 </div>
 
