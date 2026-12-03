@@ -98,7 +98,7 @@
         }
       }
     },
-    emits: ['notify', 'data-mutated', 'open-settings'],
+    emits: ['notify', 'data-mutated', 'open-settings', 'ensure-context'],
     data: function () {
       return {
         isOpen: false,
@@ -186,6 +186,7 @@
           this.loadAiLogs(false);
         }
         if (this.isOpen) {
+          this.$emit('ensure-context');
           this.scrollChatToBottom();
         }
       },

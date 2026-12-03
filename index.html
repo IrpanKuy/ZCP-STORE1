@@ -60,16 +60,16 @@
         :user-email="user.email"
         :user-name="user.nama"
         :user-role="user.role"
-        :pesanan-count="activePesananCount"
-        :active-pesanan-count="activePesananCount"
-        :sablon-count="activeSablonCount"
-        :produk-count="produkList.length"
-        :kategori-count="kategoriProdukList.length"
-        :expedisi-count="expedisiList.length"
-        :asal-pesanan-count="asalPesananList.length"
-        :status-shopee-count="statusShopeeList.length"
-        :borongan-badge-count="pendingBoronganCount"
-        :users-count="usersList.length"
+        :pesanan-count="sidebarCounts.pesananCount"
+        :active-pesanan-count="sidebarCounts.activePesananCount"
+        :sablon-count="sidebarCounts.sablonCount"
+        :produk-count="sidebarCounts.produkCount"
+        :kategori-count="sidebarCounts.kategoriCount"
+        :expedisi-count="sidebarCounts.expedisiCount"
+        :asal-pesanan-count="sidebarCounts.asalPesananCount"
+        :status-shopee-count="sidebarCounts.statusShopeeCount"
+        :borongan-badge-count="sidebarCounts.boronganBadgeCount"
+        :users-count="sidebarCounts.usersCount"
         @navigate="navigatePage"
         @close="sidebarOpen = false"
         @logout="requestLogout"
@@ -99,6 +99,7 @@
             :produk-list="produkList"
             :expedisi-list="expedisiList"
             :sablon-list="sablonList"
+            :stats="dashboardStats"
             :loading="loadingPesanan"
             :drive-ready="driveReady"
             @navigate="navigatePage"
@@ -112,6 +113,7 @@
             :expedisi-list="expedisiList"
             :asal-pesanan-list="asalPesananList"
             :status-shopee-list="statusShopeeList"
+            :stats="pesananStats"
             :loading="loadingPesanan"
             :drive-ready="driveReady"
             :user-role="user.role"
@@ -121,6 +123,7 @@
             @request-confirm="openConfirm"
             @go-master="navigatePage('master-data')"
             @load-more="loadMorePesanan"
+            @request-page-size="onRequestPesananPageSize"
           ></pesanan-view>
 
           <operasional-view
@@ -132,6 +135,7 @@
             :asal-pesanan-list="asalPesananList"
             :status-shopee-list="statusShopeeList"
             :staff-list="staffList"
+            :stats="pesananStats"
             :loading="loadingPesanan"
             :user-role="user.role"
             :current-user-uid="user.uid"
@@ -142,6 +146,7 @@
             @request-confirm="openConfirm"
             @go-pesanan="navigatePage('pesanan')"
             @load-more="loadMorePesanan"
+            @request-page-size="onRequestPesananPageSize"
           ></operasional-view>
 
           <sablon-view
@@ -151,6 +156,7 @@
             :produk-list="produkList"
             :kategori-produk-list="kategoriProdukList"
             :ai-config="aiConfig"
+            :stats="sablonStats"
             :loading="loadingSablon"
             :drive-ready="driveReady"
             :user-role="user.role"
@@ -163,6 +169,7 @@
             @request-confirm="openConfirm"
             @go-pesanan="navigatePage('pesanan')"
             @load-more="loadMoreSablon"
+            @request-page-size="onRequestSablonPageSize"
             @open-sablon-form="openCreateSablonPage"
             @edit-sablon="openEditSablonPage"
           ></sablon-view>
@@ -285,6 +292,7 @@
       @notify="addToast"
       @data-mutated="onAiDataMutated"
       @open-settings="navigatePage('pengaturan')"
+      @ensure-context="ensureAiContextLoaded"
     ></ai-chatbot>
 
     <sablon-save-toast-stack
@@ -311,6 +319,7 @@
   <script src="./js/services/activityLogService.js"></script>
   <script src="./js/services/userService.js"></script>
   <script src="./js/services/settingsService.js"></script>
+  <script src="./js/services/statsService.js"></script>
   <script src="./js/services/masterService.js"></script>
   <script src="./js/services/driveService.js"></script>
   <script src="./js/services/pesananService.js"></script>

@@ -30,17 +30,27 @@
           return [];
         }
       },
+      stats: {
+        type: Object,
+        default: null
+      },
       loading: { type: Boolean, default: false },
       driveReady: { type: Boolean, default: false }
     },
     emits: ['navigate'],
     computed: {
       activeSablonCount: function () {
+        if (this.stats && typeof this.stats.activeSablon === 'number') {
+          return this.stats.activeSablon;
+        }
         return this.sablonList.filter(function (s) {
           return !s.statusSelesai;
         }).length;
       },
       doneSablonCount: function () {
+        if (this.stats && typeof this.stats.doneSablon === 'number') {
+          return this.stats.doneSablon;
+        }
         return this.sablonList.filter(function (s) {
           return s.statusSelesai;
         }).length;
@@ -55,7 +65,28 @@
           return o.statusSelesai;
         });
       },
+      activeOrdersCount: function () {
+        if (this.stats && typeof this.stats.activePesanan === 'number') {
+          return this.stats.activePesanan;
+        }
+        return this.activeOrders.length;
+      },
+      doneOrdersCount: function () {
+        if (this.stats && typeof this.stats.donePesanan === 'number') {
+          return this.stats.donePesanan;
+        }
+        return this.doneOrders.length;
+      },
+      totalOrdersCount: function () {
+        if (this.stats && typeof this.stats.totalPesanan === 'number') {
+          return this.stats.totalPesanan;
+        }
+        return this.pesananList.length;
+      },
       activePcs: function () {
+        if (this.stats && typeof this.stats.activePcs === 'number') {
+          return this.stats.activePcs;
+        }
         return this.activeOrders.reduce(function (sum, o) {
           return sum + (Number(o.jumlahProduk) || 0);
         }, 0);
@@ -66,19 +97,43 @@
           return status === 'overdue' || status === 'soon';
         });
       },
+      urgentCount: function () {
+        if (this.stats && typeof this.stats.urgentPesanan === 'number') {
+          return this.stats.urgentPesanan;
+        }
+        return this.deadlineAlerts.length;
+      },
       overdueCount: function () {
+        if (this.stats && typeof this.stats.overduePesanan === 'number') {
+          return this.stats.overduePesanan;
+        }
         return this.activeOrders.filter(function (o) {
           return global.ZcpPesananService.getDeadlineStatus(o) === 'overdue';
         }).length;
       },
       unscheduledCount: function () {
+        if (this.stats && typeof this.stats.unscheduledPesanan === 'number') {
+          return this.stats.unscheduledPesanan;
+        }
         return this.activeOrders.filter(function (o) {
           return global.ZcpPesananService.getDeadlineStatus(o) === 'unscheduled';
         }).length;
       },
       completionRate: function () {
-        if (!this.pesananList.length) return 0;
-        return Math.round((this.doneOrders.length / this.pesananList.length) * 100);
+        if (!this.totalOrdersCount) return 0;
+        return Math.round((this.doneOrdersCount / this.totalOrdersCount) * 100);
+      },
+      produkCountDisplay: function () {
+        if (this.stats && typeof this.stats.produkCount === 'number') {
+          return this.stats.produkCount;
+        }
+        return this.produkList.length;
+      },
+      expedisiCountDisplay: function () {
+        if (this.stats && typeof this.stats.expedisiCount === 'number') {
+          return this.stats.expedisiCount;
+        }
+        return this.expedisiList.length;
       },
       totalSisiMaster: function () {
         return this.produkList.reduce(function (sum, p) {
@@ -182,7 +237,7 @@
             <div class="kpi-top">
               <div>
                 <div class="kpi-label">Pesanan Aktif</div>
-                <div class="kpi-value">{{ activeOrders.length }}</div>
+                <div class="kpi-value">{{ activeOrdersCount }}</div>
               </div>
               <div class="kpi-icon-box">
                 <span class="material-symbols-rounded">pending_actions</span>
@@ -198,7 +253,7 @@
             <div class="kpi-top">
               <div>
                 <div class="kpi-label">Mendekati Deadline</div>
-                <div class="kpi-value">{{ deadlineAlerts.length }}</div>
+                <div class="kpi-value">{{ urgentCount }}</div>
               </div>
               <div class="kpi-icon-box">
                 <span class="material-symbols-rounded">schedule</span>
@@ -215,7 +270,7 @@
             <div class="kpi-top">
               <div>
                 <div class="kpi-label">Pesanan Selesai</div>
-                <div class="kpi-value">{{ doneOrders.length }}</div>
+                <div class="kpi-value">{{ doneOrdersCount }}</div>
               </div>
               <div class="kpi-icon-box">
                 <span class="material-symbols-rounded">task_alt</span>
@@ -231,7 +286,7 @@
             <div class="kpi-top">
               <div>
                 <div class="kpi-label">Total Pesanan</div>
-                <div class="kpi-value">{{ pesananList.length }}</div>
+                <div class="kpi-value">{{ totalOrdersCount }}</div>
               </div>
               <div class="kpi-icon-box">
                 <span class="material-symbols-rounded">shopping_bag</span>
@@ -239,7 +294,7 @@
             </div>
             <div class="kpi-divider"></div>
             <div class="kpi-footer">
-              {{ produkList.length }} produk • {{ expedisiList.length }} expedisi
+              {{ produkCountDisplay }} produk • {{ expedisiCountDisplay }} expedisi
             </div>
           </div>
         </div>
@@ -413,7 +468,7 @@
                     <span>Master Data</span>
                   </span>
                   <span style="font-weight: 600;">
-                    {{ produkList.length }} produk • {{ totalSisiMaster }} sisi
+                    {{ produkCountDisplay }} produk • {{ expedisiCountDisplay }} expedisi
                   </span>
                 </div>
               </div>

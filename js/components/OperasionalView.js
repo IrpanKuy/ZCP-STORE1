@@ -59,9 +59,13 @@
       showCompletedInOperasional: {
         type: Boolean,
         default: true
+      },
+      stats: {
+        type: Object,
+        default: null
       }
     },
-    emits: ['notify', 'request-confirm', 'go-pesanan', 'load-more'],
+    emits: ['notify', 'request-confirm', 'go-pesanan', 'load-more', 'request-page-size'],
     data: function () {
       return {
         searchQuery: '',
@@ -170,21 +174,33 @@
         return totals;
       },
       activeTotalCount: function () {
+        if (this.stats && typeof this.stats.activePesanan === 'number') {
+          return this.stats.activePesanan;
+        }
         return this.pesananList.filter(function (o) {
           return !o.statusSelesai;
         }).length;
       },
       doneTotalCount: function () {
+        if (this.stats && typeof this.stats.donePesanan === 'number') {
+          return this.stats.donePesanan;
+        }
         return this.pesananList.filter(function (o) {
           return o.statusSelesai;
         }).length;
       },
       overdueTotalCount: function () {
+        if (this.stats && typeof this.stats.overduePesanan === 'number') {
+          return this.stats.overduePesanan;
+        }
         return this.pesananList.filter(function (o) {
           return !o.statusSelesai && global.ZcpPesananService.getDeadlineStatus(o) === 'overdue';
         }).length;
       },
       urgentTotalCount: function () {
+        if (this.stats && typeof this.stats.urgentPesanan === 'number') {
+          return this.stats.urgentPesanan;
+        }
         return this.pesananList.filter(function (o) {
           if (o.statusSelesai) return false;
           var st = global.ZcpPesananService.getDeadlineStatus(o);
@@ -432,6 +448,10 @@
       }
     },
     methods: {
+      onLocalPageSizeChange: function (val) {
+        this.localPageSize = val;
+        this.$emit('request-page-size', val);
+      },
       isSelected: function (id) {
         return this.selectedIds.indexOf(id) !== -1;
       },
@@ -1778,7 +1798,7 @@
             :current-page="currentPage"
             :page-size="localPageSize"
             @update:current-page="currentPage = $event"
-            @update:page-size="localPageSize = $event"
+            @update:page-size="onLocalPageSizeChange"
           ></table-pagination>
 
           <div
@@ -1786,7 +1806,7 @@
             style="padding: 12px 20px; border-top: 1px solid var(--border-color); text-align: center;"
           >
             <button type="button" class="btn btn-secondary btn-sm" @click="$emit('load-more')">
-              <span>Muat Pesanan Lebih Lama (+150)</span>
+              <span>Muat Pesanan Lebih Lama (+50)</span>
             </button>
           </div>
         </div>

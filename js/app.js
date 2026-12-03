@@ -2,6 +2,47 @@
   'use strict';
 
   var SUPERADMIN_ONLY_PAGES = ['akun-karyawan', 'log-aktivitas', 'pengaturan'];
+  var MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
+  var SIDEBAR_COUNTS_TTL_MS = 45 * 1000;
+  var VALID_PAGES = [
+    'dashboard',
+    'pesanan',
+    'operasional',
+    'sablon',
+    'sablon-form',
+    'borongan',
+    'master-data',
+    'akun-karyawan',
+    'log-aktivitas',
+    'pengaturan'
+  ];
+
+  function parseHashPage() {
+    try {
+      var raw = String(global.location.hash || '')
+        .replace(/^#\/?/, '')
+        .split('?')[0]
+        .trim()
+        .toLowerCase();
+      if (VALID_PAGES.indexOf(raw) !== -1) {
+        return raw;
+      }
+    } catch (e) {
+      // Abaikan jika hash tidak tersedia
+    }
+    return 'dashboard';
+  }
+
+  function syncHashUrl(pageKey) {
+    try {
+      var target = '#/' + pageKey;
+      if (global.location.hash !== target) {
+        global.location.hash = target;
+      }
+    } catch (e) {
+      // Abaikan jika hash tidak dapat diubah
+    }
+  }
 
   var PAGE_TITLES = {
     'master-data': { title: 'Master Data', breadcrumb: 'Master Data' },
@@ -101,10 +142,62 @@
         logsLoaded: false,
         lastLogDoc: null,
         hasMoreLogs: false,
-        pesananLimit: 150,
+        pesananLimit: 10,
         hasMorePesanan: false,
-        sablonLimit: 150,
+        pesananQueryOptions: {},
+        sablonLimit: 10,
         hasMoreSablon: false,
+        sidebarCounts: {
+          pesananCount: 0,
+          activePesananCount: 0,
+          sablonCount: 0,
+          produkCount: 0,
+          kategoriCount: 0,
+          expedisiCount: 0,
+          asalPesananCount: 0,
+          statusShopeeCount: 0,
+          usersCount: 0,
+          boronganBadgeCount: 0
+        },
+        cacheTimestamps: {
+          produk: 0,
+          kategoriProduk: 0,
+          expedisi: 0,
+          asalPesanan: 0,
+          statusShopee: 0,
+          users: 0,
+          sidebarCounts: 0
+        },
+        dashboardStats: {
+          totalPesanan: 0,
+          activePesanan: 0,
+          donePesanan: 0,
+          totalPcs: null,
+          activePcs: null,
+          overduePesanan: null,
+          urgentPesanan: null,
+          unscheduledPesanan: null,
+          totalSablon: 0,
+          activeSablon: 0,
+          doneSablon: 0,
+          produkCount: 0,
+          expedisiCount: 0
+        },
+        pesananStats: {
+          totalPesanan: 0,
+          activePesanan: 0,
+          donePesanan: 0,
+          totalPcs: null,
+          activePcs: null,
+          overduePesanan: null,
+          urgentPesanan: null,
+          unscheduledPesanan: null
+        },
+        sablonStats: {
+          totalSablon: 0,
+          activeSablon: 0,
+          doneSablon: 0
+        },
         unsubAuth: null,
         unsubSettings: null,
         unsubPesanan: null,
@@ -171,9 +264,11 @@
       }
     },
     mounted: function () {
+      global.addEventListener('hashchange', this.onHashChange);
       this.initAuthListener();
     },
     beforeUnmount: function () {
+      global.removeEventListener('hashchange', this.onHashChange);
       this.cleanupMasterSubscriptions();
       if (typeof this.unsubAuth === 'function') {
         this.unsubAuth();
@@ -181,6 +276,13 @@
       }
     },
     methods: {
+      onHashChange: function () {
+        if (!this.user) return;
+        var nextPage = parseHashPage();
+        if (nextPage !== this.currentPage) {
+          this.navigatePage(nextPage, { fromHash: true });
+        }
+      },
       toggleTheme: function () {
         this.theme = this.theme === 'dark' ? 'light' : 'dark';
       },
@@ -194,38 +296,33 @@
           global.ZcpAlert.confirm(options);
         }
       },
-      navigatePage: function (pageKey) {
+      navigatePage: function (pageKey, opts) {
+        var targetPage = VALID_PAGES.indexOf(pageKey) !== -1 ? pageKey : 'dashboard';
         if (
-          SUPERADMIN_ONLY_PAGES.indexOf(pageKey) !== -1 &&
+          SUPERADMIN_ONLY_PAGES.indexOf(targetPage) !== -1 &&
           (!this.user || this.user.role !== 'superadmin')
         ) {
           this.addToast({
             type: 'error',
             message: 'Menu ini hanya dapat diakses oleh Superadmin.'
           });
-          return;
+          targetPage = 'dashboard';
         }
-        if (pageKey === 'sablon-form' && this.user && this.user.role === 'karyawan') {
+        if (targetPage === 'sablon-form' && this.user && this.user.role === 'karyawan') {
           this.addToast({
             type: 'error',
             message: 'Karyawan tidak memiliki akses untuk membuat atau mengedit data sablon.'
           });
-          return;
+          targetPage = 'sablon';
         }
-        this.currentPage = pageKey;
 
-        // Lazy load khusus menu administrasi agar kuota Read Firestore hemat saat awal login
-        if (this.user && this.user.role === 'superadmin') {
-          if (pageKey === 'akun-karyawan' && !this.usersLoaded) {
-            this.loadUsers(false);
-          } else if (pageKey === 'log-aktivitas') {
-            if (!this.usersLoaded) {
-              this.loadUsers(false);
-            }
-            if (!this.logsLoaded) {
-              this.loadLogs(true);
-            }
-          }
+        this.currentPage = targetPage;
+        if (!opts || !opts.skipHashSync) {
+          syncHashUrl(targetPage);
+        }
+
+        if (this.user) {
+          this.loadPageData(targetPage);
         }
       },
       onProfileUpdated: function (newName) {
@@ -276,12 +373,13 @@
       },
       onAiDataMutated: function (info) {
         if (info && info.touchedMaster) {
-          this.loadMasterProduk();
-          this.loadMasterKategoriProduk();
-          this.loadMasterExpedisi();
-          this.loadMasterAsalPesanan();
-          this.loadMasterStatusShopee();
+          this.loadMasterProduk(true);
+          this.loadMasterKategoriProduk(true);
+          this.loadMasterExpedisi(true);
+          this.loadMasterAsalPesanan(true);
+          this.loadMasterStatusShopee(true);
         }
+        this.refreshSidebarCounts(true);
       },
       openCreateSablonPage: function () {
         if (this.user && this.user.role === 'karyawan') return;
@@ -425,15 +523,22 @@
                 global.ZcpActivityLogService.setCurrentActor(profile);
               }
 
+              var initialPage = parseHashPage();
               if (
                 profile.role !== 'superadmin' &&
-                SUPERADMIN_ONLY_PAGES.indexOf(self.currentPage) !== -1
+                SUPERADMIN_ONLY_PAGES.indexOf(initialPage) !== -1
               ) {
-                self.currentPage = 'dashboard';
+                initialPage = 'dashboard';
               }
+              if (profile.role === 'karyawan' && initialPage === 'sablon-form') {
+                initialPage = 'sablon';
+              }
+              self.currentPage = initialPage;
+              syncHashUrl(initialPage);
 
               self.authLoading = false;
-              self.startMasterSubscriptions(profile.role);
+              await self.startBaseSubscriptions(profile.role);
+              self.loadPageData(self.currentPage);
             } catch (err) {
               self.authLoading = false;
               self.addToast({
@@ -451,58 +556,242 @@
           }
         );
       },
-      startMasterSubscriptions: async function (role) {
-        this.cleanupMasterSubscriptions();
+      startBaseSubscriptions: async function (role) {
+        this.cleanupPageDataSubscriptions();
+        if (typeof this.unsubSettings === 'function') {
+          this.unsubSettings();
+          this.unsubSettings = null;
+        }
         var self = this;
 
-        // Ambil 1x via .get() untuk data konfigurasi & master yang jarang berubah
-        this.loadMasterProduk();
-        this.loadMasterKategoriProduk();
-        this.loadMasterExpedisi();
-        this.loadMasterAsalPesanan();
-        this.loadMasterStatusShopee();
-        this.loadUsers(false);
         if (
           global.ZcpSettingsService &&
           typeof global.ZcpSettingsService.subscribeSettings === 'function'
         ) {
-          this.unsubSettings = global.ZcpSettingsService.subscribeSettings(
-            function (cfg) {
-              self.defaultPageSize = cfg.defaultPageSize;
-              self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
-            },
-            function () {
-              // Gunakan default jika gagal membaca pengaturan
-            }
-          );
+          await new Promise(function (resolve) {
+            var resolved = false;
+            self.unsubSettings = global.ZcpSettingsService.subscribeSettings(
+              function (cfg) {
+                var prevShowCompleted = self.showCompletedInOperasional;
+                self.defaultPageSize = cfg.defaultPageSize;
+                self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
+                if (resolved && self.currentPage === 'operasional' && prevShowCompleted !== self.showCompletedInOperasional) {
+                  self.loadPageData('operasional');
+                }
+                if (!resolved) {
+                  resolved = true;
+                  resolve();
+                }
+              },
+              function () {
+                if (!resolved) {
+                  resolved = true;
+                  resolve();
+                }
+              }
+            );
+          });
         }
 
         if (role === 'superadmin' || role === 'admin') {
-          global.ZcpSettingsService.fetchAiConfig()
-            .then(function (aiCfg) {
-              self.aiConfig = aiCfg;
-            })
-            .catch(function () {
-              // Abaikan jika aturan AI config belum terbit atau belum diisi
-            });
+          this.loadConfigs(role);
+        }
+      },
+      loadConfigs: function () {
+        var self = this;
+        global.ZcpSettingsService.fetchAiConfig()
+          .then(function (aiCfg) {
+            self.aiConfig = aiCfg;
+          })
+          .catch(function () {
+            // Abaikan jika aturan AI config belum terbit atau belum diisi
+          });
 
-          global.ZcpSettingsService.fetchDriveConfig()
-            .then(function (driveCfg) {
-              self.onDriveConfigUpdated(driveCfg);
-            })
-            .catch(function () {
-              // Abaikan jika aturan Drive config belum terbit atau belum diisi
-            });
+        global.ZcpSettingsService.fetchDriveConfig()
+          .then(function (driveCfg) {
+            self.onDriveConfigUpdated(driveCfg);
+          })
+          .catch(function () {
+            // Abaikan jika aturan Drive config belum terbit atau belum diisi
+          });
+      },
+      refreshSidebarCounts: async function (force) {
+        if (!this.user || !global.ZcpStatsService) return;
+        if (
+          force === false &&
+          this.cacheTimestamps.sidebarCounts > 0 &&
+          Date.now() - this.cacheTimestamps.sidebarCounts < SIDEBAR_COUNTS_TTL_MS
+        ) {
+          return;
+        }
+        try {
+          this.sidebarCounts = await global.ZcpStatsService.fetchSidebarCounts(this.user);
+          this.cacheTimestamps.sidebarCounts = Date.now();
+        } catch (e) {
+          // Abaikan jika gagal hitung agregasi
+        }
+      },
+      refreshDashboardStats: async function () {
+        if (!this.user || !global.ZcpStatsService) return;
+        try {
+          this.dashboardStats = await global.ZcpStatsService.fetchDashboardStats(this.user);
+        } catch (e) {
+          // Abaikan jika gagal hitung agregasi dashboard
+        }
+      },
+      refreshPesananStats: async function () {
+        if (!this.user || !global.ZcpStatsService) return;
+        try {
+          this.pesananStats = await global.ZcpStatsService.fetchPesananStats();
+        } catch (e) {
+          // Abaikan jika gagal hitung agregasi pesanan
+        }
+      },
+      refreshSablonStats: async function () {
+        if (!this.user || !global.ZcpStatsService) return;
+        try {
+          this.sablonStats = await global.ZcpStatsService.fetchSablonStats();
+        } catch (e) {
+          // Abaikan jika gagal hitung agregasi sablon
+        }
+      },
+      loadRecentPesananForDashboard: async function (limitCount) {
+        this.loadingPesanan = true;
+        try {
+          this.pesananList = await global.ZcpPesananService.fetchRecentPesanan(limitCount || 6);
+          this.hasMorePesanan = false;
+        } catch (err) {
+          this.addToast({
+            type: 'error',
+            message: 'Gagal memuat pesanan terbaru: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        } finally {
+          this.loadingPesanan = false;
+        }
+      },
+      getInitialServerLimit: function () {
+        if (this.defaultPageSize === 'all') return 500;
+        var n = Number(this.defaultPageSize);
+        return n > 0 ? n : 10;
+      },
+      loadPageData: function (pageKey) {
+        if (!this.user) return;
+        this.cleanupPageDataSubscriptions();
+        this.refreshSidebarCounts(false);
+
+        var initialLimit = this.getInitialServerLimit();
+
+        if (pageKey === 'dashboard') {
+          this.refreshDashboardStats();
+          this.loadRecentPesananForDashboard(6);
+          return;
         }
 
-        this.subscribePesananList();
-        this.subscribeSablonList();
-        this.subscribeBoronganRequestsList();
+        if (pageKey === 'pesanan') {
+          this.pesananLimit = initialLimit;
+          this.refreshPesananStats();
+          this.subscribePesananList({});
+          this.loadMasterProduk(false);
+          this.loadMasterKategoriProduk(false);
+          this.loadMasterExpedisi(false);
+          this.loadMasterAsalPesanan(false);
+          this.loadMasterStatusShopee(false);
+          return;
+        }
+
+        if (pageKey === 'operasional') {
+          this.pesananLimit = initialLimit;
+          this.refreshPesananStats();
+          this.subscribePesananList(
+            this.showCompletedInOperasional ? {} : { statusSelesai: false }
+          );
+          this.loadMasterProduk(false);
+          this.loadMasterKategoriProduk(false);
+          this.loadMasterAsalPesanan(false);
+          this.loadMasterStatusShopee(false);
+          this.loadUsers(false);
+          return;
+        }
+
+        if (pageKey === 'sablon') {
+          this.sablonLimit = initialLimit;
+          this.refreshSablonStats();
+          this.subscribeSablonList();
+          this.loadMasterProduk(false);
+          this.loadMasterKategoriProduk(false);
+          return;
+        }
+
+        if (pageKey === 'sablon-form') {
+          this.pesananLimit = 300;
+          this.sablonLimit = 300;
+          this.subscribePesananList({ statusSelesai: false });
+          this.subscribeSablonList();
+          this.loadMasterProduk(false);
+          this.loadMasterKategoriProduk(false);
+          return;
+        }
+
+        if (pageKey === 'borongan') {
+          this.pesananLimit = 300;
+          this.subscribePesananList({ statusSelesai: true });
+          this.subscribeBoronganRequestsList();
+          this.loadUsers(false);
+          return;
+        }
+
+        if (pageKey === 'master-data') {
+          this.loadMasterProduk(false);
+          this.loadMasterKategoriProduk(false);
+          this.loadMasterExpedisi(false);
+          this.loadMasterAsalPesanan(false);
+          this.loadMasterStatusShopee(false);
+          return;
+        }
+
+        if (pageKey === 'akun-karyawan') {
+          this.loadUsers(true);
+          return;
+        }
+
+        if (pageKey === 'log-aktivitas') {
+          this.loadUsers(false);
+          this.loadLogs(true);
+          return;
+        }
+
+        if (pageKey === 'pengaturan') {
+          this.loadConfigs(this.user.role);
+        }
       },
-      loadMasterProduk: async function () {
+      ensureAiContextLoaded: function () {
+        if (!this.user) return;
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
+        this.loadMasterExpedisi(false);
+        this.loadMasterAsalPesanan(false);
+        this.loadMasterStatusShopee(false);
+        if (!this.unsubPesanan) {
+          this.pesananLimit = 80;
+          this.subscribePesananList({});
+        }
+        if (!this.unsubSablon) {
+          this.sablonLimit = 60;
+          this.subscribeSablonList();
+        }
+      },
+      isCacheValid: function (cacheKey, hasData) {
+        if (!hasData) return false;
+        var ts = this.cacheTimestamps && this.cacheTimestamps[cacheKey];
+        return Boolean(ts && Date.now() - ts < MASTER_CACHE_TTL_MS);
+      },
+      loadMasterProduk: async function (force) {
+        if (force === false && this.isCacheValid('produk', this.produkList.length > 0)) return;
         this.loadingProduk = true;
         try {
           this.produkList = await global.ZcpMasterService.fetchProduk();
+          this.cacheTimestamps.produk = Date.now();
+          if (force !== false) this.refreshSidebarCounts(true);
         } catch (err) {
           this.addToast({
             type: 'error',
@@ -512,10 +801,18 @@
           this.loadingProduk = false;
         }
       },
-      loadMasterKategoriProduk: async function () {
+      loadMasterKategoriProduk: async function (force) {
+        if (
+          force === false &&
+          this.isCacheValid('kategoriProduk', this.kategoriProdukList.length > 0)
+        ) {
+          return;
+        }
         this.loadingKategoriProduk = true;
         try {
           this.kategoriProdukList = await global.ZcpMasterService.fetchKategoriProduk();
+          this.cacheTimestamps.kategoriProduk = Date.now();
+          if (force !== false) this.refreshSidebarCounts(true);
         } catch (err) {
           this.addToast({
             type: 'error',
@@ -526,10 +823,13 @@
           this.loadingKategoriProduk = false;
         }
       },
-      loadMasterExpedisi: async function () {
+      loadMasterExpedisi: async function (force) {
+        if (force === false && this.isCacheValid('expedisi', this.expedisiList.length > 0)) return;
         this.loadingExpedisi = true;
         try {
           this.expedisiList = await global.ZcpMasterService.fetchExpedisi();
+          this.cacheTimestamps.expedisi = Date.now();
+          if (force !== false) this.refreshSidebarCounts(true);
         } catch (err) {
           this.addToast({
             type: 'error',
@@ -539,10 +839,15 @@
           this.loadingExpedisi = false;
         }
       },
-      loadMasterAsalPesanan: async function () {
+      loadMasterAsalPesanan: async function (force) {
+        if (force === false && this.isCacheValid('asalPesanan', this.asalPesananList.length > 0)) {
+          return;
+        }
         this.loadingAsalPesanan = true;
         try {
           this.asalPesananList = await global.ZcpMasterService.fetchAsalPesanan();
+          this.cacheTimestamps.asalPesanan = Date.now();
+          if (force !== false) this.refreshSidebarCounts(true);
         } catch (err) {
           this.addToast({
             type: 'error',
@@ -553,10 +858,18 @@
           this.loadingAsalPesanan = false;
         }
       },
-      loadMasterStatusShopee: async function () {
+      loadMasterStatusShopee: async function (force) {
+        if (
+          force === false &&
+          this.isCacheValid('statusShopee', this.statusShopeeList.length > 0)
+        ) {
+          return;
+        }
         this.loadingStatusShopee = true;
         try {
           this.statusShopeeList = await global.ZcpMasterService.fetchStatusShopee();
+          this.cacheTimestamps.statusShopee = Date.now();
+          if (force !== false) this.refreshSidebarCounts(true);
         } catch (err) {
           this.addToast({
             type: 'error',
@@ -587,18 +900,30 @@
           }
         );
       },
-      subscribePesananList: function () {
+      subscribePesananList: function (options) {
         if (typeof this.unsubPesanan === 'function') {
           this.unsubPesanan();
           this.unsubPesanan = null;
         }
+        if (options !== undefined) {
+          this.pesananQueryOptions = options || {};
+        }
         var self = this;
+        var initialSnapshotDone = false;
         this.loadingPesanan = true;
         this.unsubPesanan = global.ZcpPesananService.subscribePesanan(
           function (list, hasMore) {
             self.pesananList = list;
             self.hasMorePesanan = Boolean(hasMore);
             self.loadingPesanan = false;
+            if (!initialSnapshotDone) {
+              initialSnapshotDone = true;
+              return;
+            }
+            self.refreshSidebarCounts(true);
+            if (self.currentPage === 'pesanan' || self.currentPage === 'operasional') {
+              self.refreshPesananStats();
+            }
           },
           function (err) {
             self.loadingPesanan = false;
@@ -607,7 +932,8 @@
               message: 'Gagal memuat Pesanan: ' + ((err && err.message) || 'Akses ditolak')
             });
           },
-          this.pesananLimit
+          this.pesananLimit,
+          this.pesananQueryOptions
         );
       },
       subscribeSablonList: function () {
@@ -616,12 +942,21 @@
           this.unsubSablon = null;
         }
         var self = this;
+        var initialSnapshotDone = false;
         this.loadingSablon = true;
         this.unsubSablon = global.ZcpSablonService.subscribeSablon(
           function (list, hasMore) {
             self.sablonList = list;
             self.hasMoreSablon = Boolean(hasMore);
             self.loadingSablon = false;
+            if (!initialSnapshotDone) {
+              initialSnapshotDone = true;
+              return;
+            }
+            self.refreshSidebarCounts(true);
+            if (self.currentPage === 'sablon') {
+              self.refreshSablonStats();
+            }
           },
           function (err) {
             self.loadingSablon = false;
@@ -633,21 +968,38 @@
           this.sablonLimit
         );
       },
+      onRequestPesananPageSize: function (nextSize) {
+        var needed = nextSize === 'all' ? 500 : Number(nextSize) || 10;
+        if (needed > this.pesananLimit) {
+          this.pesananLimit = needed;
+          this.subscribePesananList();
+        }
+      },
+      onRequestSablonPageSize: function (nextSize) {
+        var needed = nextSize === 'all' ? 500 : Number(nextSize) || 10;
+        if (needed > this.sablonLimit) {
+          this.sablonLimit = needed;
+          this.subscribeSablonList();
+        }
+      },
       loadMorePesanan: function () {
-        this.pesananLimit += 150;
+        this.pesananLimit += 50;
         this.subscribePesananList();
       },
       loadMoreSablon: function () {
-        this.sablonLimit += 150;
+        this.sablonLimit += 50;
         this.subscribeSablonList();
       },
       loadUsers: async function (force) {
         if (!this.user) return;
+        if (force === false && this.isCacheValid('users', this.usersLoaded)) return;
         if (this.loadingUsers && !force) return;
         this.loadingUsers = true;
         try {
           this.usersList = await global.ZcpUserService.fetchUsers();
           this.usersLoaded = true;
+          this.cacheTimestamps.users = Date.now();
+          if (force !== false) this.refreshSidebarCounts(true);
         } catch (err) {
           this.addToast({
             type: 'error',
@@ -691,11 +1043,7 @@
           this.loadingMoreLogs = false;
         }
       },
-      cleanupMasterSubscriptions: function () {
-        if (typeof this.unsubSettings === 'function') {
-          this.unsubSettings();
-          this.unsubSettings = null;
-        }
+      cleanupPageDataSubscriptions: function () {
         if (typeof this.unsubPesanan === 'function') {
           this.unsubPesanan();
           this.unsubPesanan = null;
@@ -708,40 +1056,57 @@
           this.unsubBoronganRequests();
           this.unsubBoronganRequests = null;
         }
-        if (global.ZcpSablonQueueService) {
-          global.ZcpSablonQueueService.cleanupOnLogout();
-        }
-        this.produkList = [];
-        this.kategoriProdukList = [];
-        this.expedisiList = [];
-        this.asalPesananList = [];
-        this.statusShopeeList = [];
         this.pesananList = [];
         this.sablonList = [];
         this.boronganRequestsList = [];
-        this.usersList = [];
         this.logsList = [];
-        this.usersLoaded = false;
         this.logsLoaded = false;
         this.lastLogDoc = null;
         this.hasMoreLogs = false;
         this.hasMorePesanan = false;
         this.hasMoreSablon = false;
-        this.pesananLimit = 150;
-        this.sablonLimit = 150;
-        this.defaultPageSize = 10;
-        this.showCompletedInOperasional = true;
+        this.pesananQueryOptions = {};
+        this.loadingPesanan = false;
+        this.loadingSablon = false;
+        this.loadingBoronganRequests = false;
+        this.loadingLogs = false;
+        this.loadingMoreLogs = false;
+      },
+      cleanupMasterSubscriptions: function () {
+        if (typeof this.unsubSettings === 'function') {
+          this.unsubSettings();
+          this.unsubSettings = null;
+        }
+        this.cleanupPageDataSubscriptions();
+        this.produkList = [];
+        this.kategoriProdukList = [];
+        this.expedisiList = [];
+        this.asalPesananList = [];
+        this.statusShopeeList = [];
+        this.usersList = [];
+        this.usersLoaded = false;
         this.loadingProduk = false;
         this.loadingKategoriProduk = false;
         this.loadingExpedisi = false;
         this.loadingAsalPesanan = false;
         this.loadingStatusShopee = false;
-        this.loadingPesanan = false;
-        this.loadingSablon = false;
-        this.loadingBoronganRequests = false;
         this.loadingUsers = false;
-        this.loadingLogs = false;
-        this.loadingMoreLogs = false;
+        this.cacheTimestamps = {
+          produk: 0,
+          kategoriProduk: 0,
+          expedisi: 0,
+          asalPesanan: 0,
+          statusShopee: 0,
+          users: 0,
+          sidebarCounts: 0
+        };
+        if (global.ZcpSablonQueueService) {
+          global.ZcpSablonQueueService.cleanupOnLogout();
+        }
+        this.pesananLimit = 10;
+        this.sablonLimit = 10;
+        this.defaultPageSize = 10;
+        this.showCompletedInOperasional = true;
         this.aiConfig = {
           geminiApiUrl:
             (global.ZcpSettingsService && global.ZcpSettingsService.DEFAULT_GEMINI_URL) ||

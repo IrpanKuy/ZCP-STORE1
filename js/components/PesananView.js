@@ -68,9 +68,13 @@
       defaultPageSize: {
         type: [Number, String],
         default: 10
+      },
+      stats: {
+        type: Object,
+        default: null
       }
     },
-    emits: ['notify', 'request-confirm', 'go-master', 'load-more'],
+    emits: ['notify', 'request-confirm', 'go-master', 'load-more', 'request-page-size'],
     data: function () {
       return {
         searchQuery: '',
@@ -334,18 +338,33 @@
       masterMissingWarning: function () {
         return !this.produkList.length || !this.expedisiList.length || !this.asalPesananList.length;
       },
+      totalOrdersCount: function () {
+        if (this.stats && typeof this.stats.totalPesanan === 'number') {
+          return this.stats.totalPesanan;
+        }
+        return this.pesananList.length;
+      },
       totalPcsCount: function () {
+        if (this.stats && typeof this.stats.totalPcs === 'number') {
+          return this.stats.totalPcs;
+        }
         var self = this;
         return this.pesananList.reduce(function (sum, item) {
           return sum + self.getOrderTotalQty(item);
         }, 0);
       },
       activeOrdersCount: function () {
+        if (this.stats && typeof this.stats.activePesanan === 'number') {
+          return this.stats.activePesanan;
+        }
         return this.pesananList.filter(function (o) {
           return !o.statusSelesai;
         }).length;
       },
       doneOrdersCount: function () {
+        if (this.stats && typeof this.stats.donePesanan === 'number') {
+          return this.stats.donePesanan;
+        }
         return this.pesananList.filter(function (o) {
           return o.statusSelesai;
         }).length;
@@ -355,6 +374,10 @@
       this.revokeAllStagedPreviews();
     },
     methods: {
+      onLocalPageSizeChange: function (val) {
+        this.localPageSize = val;
+        this.$emit('request-page-size', val);
+      },
       formatDate: function (ts) {
         return global.ZcpPesananService.formatDate(ts);
       },
@@ -1044,7 +1067,7 @@
             <div class="kpi-top">
               <div>
                 <div class="kpi-label">Total Pesanan</div>
-                <div class="kpi-value">{{ pesananList.length }}</div>
+                <div class="kpi-value">{{ totalOrdersCount }}</div>
               </div>
               <div class="kpi-icon-box">
                 <span class="material-symbols-rounded">shopping_bag</span>
@@ -1380,7 +1403,7 @@
             :current-page="currentPage"
             :page-size="localPageSize"
             @update:current-page="currentPage = $event"
-            @update:page-size="localPageSize = $event"
+            @update:page-size="onLocalPageSizeChange"
           ></table-pagination>
 
           <div
@@ -1388,7 +1411,7 @@
             style="padding: 12px 20px; border-top: 1px solid var(--border-color); text-align: center;"
           >
             <button type="button" class="btn btn-secondary btn-sm" @click="$emit('load-more')">
-              <span>Muat Pesanan Lebih Lama (+150)</span>
+              <span>Muat Pesanan Lebih Lama (+50)</span>
             </button>
           </div>
         </div>

@@ -458,6 +458,72 @@
     };
   }
 
+  function mapPesananDoc(doc) {
+    var data = doc.data() || {};
+    var baseOrderForNorm = {
+      produkItems: data.produkItems,
+      produkId: data.produkId,
+      namaProduk: data.namaProduk,
+      kategoriId: data.kategoriId,
+      namaKategori: data.namaKategori,
+      templateSisiId: data.templateSisiId,
+      namaTemplateSisi: data.namaTemplateSisi,
+      namaSisi: data.namaSisi,
+      sisiGroupings: data.sisiGroupings,
+      jumlahProduk: data.jumlahProduk
+    };
+    var produkItems = getOrderProdukItems(baseOrderForNorm);
+    var kontribusi = normalizeKontribusiList(data.kontribusi, baseOrderForNorm);
+    var kontribusiUids = kontribusi.map(function (k) {
+      return k.uid;
+    });
+    var kontribusiTotal = kontribusi.reduce(function (sum, k) {
+      return sum + (Number(k.qty) || 0);
+    }, 0);
+    var namaSisi = Array.isArray(data.namaSisi) ? data.namaSisi : [];
+    var totalQty =
+      produkItems.length > 1
+        ? getOrderTotalQty({ produkItems: produkItems })
+        : Number(data.jumlahProduk) || 0;
+    return {
+      id: doc.id,
+      namaPemesan: data.namaPemesan || '',
+      asalPesananId: data.asalPesananId || '',
+      namaAsalPesanan: data.namaAsalPesanan || '',
+      produkItems: produkItems,
+      produkId: data.produkId || '',
+      namaProduk: data.namaProduk || '',
+      kategoriId: data.kategoriId || '',
+      namaKategori: data.namaKategori || '',
+      templateSisiId: data.templateSisiId || '',
+      namaTemplateSisi: data.namaTemplateSisi || '',
+      namaSisi: namaSisi,
+      sisiGroupings: normalizeGroupingsForOrder(data.sisiGroupings, namaSisi),
+      jumlahProduk: totalQty,
+      sisiProgress:
+        data.sisiProgress && typeof data.sisiProgress === 'object' ? data.sisiProgress : {},
+      fileDesigns: Array.isArray(data.fileDesigns) ? data.fileDesigns : [],
+      expedisiId: data.expedisiId || '',
+      namaExpedisi: data.namaExpedisi || '',
+      statusShopeeId: data.statusShopeeId || '',
+      namaStatusShopee: data.namaStatusShopee || '',
+      catatan: data.catatan || '',
+      anggapSablonSelesai: Boolean(data.anggapSablonSelesai),
+      tanggalMulai: data.tanggalMulai || '',
+      tanggalDeadline: data.tanggalDeadline || '',
+      statusSelesai: Boolean(data.statusSelesai),
+      completedAt: data.completedAt || null,
+      completedByUid: data.completedByUid || '',
+      completedByName: data.completedByName || '',
+      kontribusi: kontribusi,
+      kontribusiUids: Array.isArray(data.kontribusiUids) ? data.kontribusiUids : kontribusiUids,
+      kontribusiTotal:
+        typeof data.kontribusiTotal === 'number' ? data.kontribusiTotal : kontribusiTotal,
+      createdAt: data.createdAt || null,
+      updatedAt: data.updatedAt || null
+    };
+  }
+
   global.ZcpPesananService = {
     formatDate: formatDate,
     formatDateString: formatDateString,
@@ -477,96 +543,81 @@
       return latestPesananMap[id] || null;
     },
 
-    subscribePesanan: function (onData, onError, limitCount) {
+    fetchRecentPesanan: async function (limitCount) {
       var db = getDbOrThrow();
-      var limit = Number(limitCount) > 0 ? Number(limitCount) : 150;
-      return db
+      var limit = Number(limitCount) > 0 ? Number(limitCount) : 6;
+      var snapshot = await db
         .collection(PESANAN_COLLECTION)
         .orderBy('createdAt', 'desc')
         .limit(limit)
-        .onSnapshot(
+        .get();
+      var nextMap = {};
+      var list = snapshot.docs.map(function (doc) {
+        var obj = mapPesananDoc(doc);
+        nextMap[doc.id] = obj;
+        return obj;
+      });
+      latestPesananMap = Object.assign({}, latestPesananMap, nextMap);
+      return list;
+    },
+
+    subscribePesanan: function (onData, onError, limitCount, options) {
+      var db = getDbOrThrow();
+      var limit = Number(limitCount) > 0 ? Number(limitCount) : 10;
+      var opts = options && typeof options === 'object' ? options : {};
+      var hasStatusFilter = typeof opts.statusSelesai === 'boolean';
+      var activeUnsub = null;
+      var cancelled = false;
+
+      function attach(useStatusFilter) {
+        var q = db.collection(PESANAN_COLLECTION);
+        if (useStatusFilter && hasStatusFilter) {
+          q = q.where('statusSelesai', '==', opts.statusSelesai);
+        }
+        q = q.orderBy('createdAt', 'desc').limit(limit);
+        activeUnsub = q.onSnapshot(
           function (snapshot) {
+            if (cancelled) return;
             var nextMap = {};
             var list = snapshot.docs.map(function (doc) {
-              var data = doc.data() || {};
-              var baseOrderForNorm = {
-                produkItems: data.produkItems,
-                produkId: data.produkId,
-                namaProduk: data.namaProduk,
-                kategoriId: data.kategoriId,
-                namaKategori: data.namaKategori,
-                templateSisiId: data.templateSisiId,
-                namaTemplateSisi: data.namaTemplateSisi,
-                namaSisi: data.namaSisi,
-                sisiGroupings: data.sisiGroupings,
-                jumlahProduk: data.jumlahProduk
-              };
-              var produkItems = getOrderProdukItems(baseOrderForNorm);
-              var kontribusi = normalizeKontribusiList(data.kontribusi, baseOrderForNorm);
-              var kontribusiUids = kontribusi.map(function (k) {
-                return k.uid;
-              });
-              var kontribusiTotal = kontribusi.reduce(function (sum, k) {
-                return sum + (Number(k.qty) || 0);
-              }, 0);
-              var namaSisi = Array.isArray(data.namaSisi) ? data.namaSisi : [];
-              var totalQty =
-                produkItems.length > 1
-                  ? getOrderTotalQty({ produkItems: produkItems })
-                  : Number(data.jumlahProduk) || 0;
-              var obj = {
-                id: doc.id,
-                namaPemesan: data.namaPemesan || '',
-                asalPesananId: data.asalPesananId || '',
-                namaAsalPesanan: data.namaAsalPesanan || '',
-                produkItems: produkItems,
-                produkId: data.produkId || '',
-                namaProduk: data.namaProduk || '',
-                kategoriId: data.kategoriId || '',
-                namaKategori: data.namaKategori || '',
-                templateSisiId: data.templateSisiId || '',
-                namaTemplateSisi: data.namaTemplateSisi || '',
-                namaSisi: namaSisi,
-                sisiGroupings: normalizeGroupingsForOrder(data.sisiGroupings, namaSisi),
-                jumlahProduk: totalQty,
-                sisiProgress:
-                  data.sisiProgress && typeof data.sisiProgress === 'object'
-                    ? data.sisiProgress
-                    : {},
-                fileDesigns: Array.isArray(data.fileDesigns) ? data.fileDesigns : [],
-                expedisiId: data.expedisiId || '',
-                namaExpedisi: data.namaExpedisi || '',
-                statusShopeeId: data.statusShopeeId || '',
-                namaStatusShopee: data.namaStatusShopee || '',
-                catatan: data.catatan || '',
-                anggapSablonSelesai: Boolean(data.anggapSablonSelesai),
-                tanggalMulai: data.tanggalMulai || '',
-                tanggalDeadline: data.tanggalDeadline || '',
-                statusSelesai: Boolean(data.statusSelesai),
-                completedAt: data.completedAt || null,
-                completedByUid: data.completedByUid || '',
-                completedByName: data.completedByName || '',
-                kontribusi: kontribusi,
-                kontribusiUids: Array.isArray(data.kontribusiUids)
-                  ? data.kontribusiUids
-                  : kontribusiUids,
-                kontribusiTotal:
-                  typeof data.kontribusiTotal === 'number' ? data.kontribusiTotal : kontribusiTotal,
-                createdAt: data.createdAt || null,
-                updatedAt: data.updatedAt || null
-              };
+              var obj = mapPesananDoc(doc);
               nextMap[doc.id] = obj;
               return obj;
             });
+            if (hasStatusFilter) {
+              list = list.filter(function (o) {
+                return o.statusSelesai === opts.statusSelesai;
+              });
+            }
             latestPesananMap = nextMap;
             onData(list, snapshot.docs.length >= limit);
           },
           function (error) {
+            if (cancelled) return;
+            var code = error && error.code ? String(error.code) : '';
+            if (useStatusFilter && hasStatusFilter && code === 'failed-precondition') {
+              if (typeof activeUnsub === 'function') {
+                activeUnsub();
+              }
+              attach(false);
+              return;
+            }
             if (typeof onError === 'function') {
               onError(error);
             }
           }
         );
+      }
+
+      attach(hasStatusFilter);
+
+      return function () {
+        cancelled = true;
+        if (typeof activeUnsub === 'function') {
+          activeUnsub();
+          activeUnsub = null;
+        }
+      };
     },
 
     addPesanan: async function (payload) {

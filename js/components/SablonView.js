@@ -46,13 +46,15 @@
         default: 10
       },
       hasUnsavedDrafts: { type: Boolean, default: false },
-      aiQueue: { type: Object, default: null }
+      aiQueue: { type: Object, default: null },
+      stats: { type: Object, default: null }
     },
     emits: [
       'notify',
       'request-confirm',
       'go-pesanan',
       'load-more',
+      'request-page-size',
       'open-sablon-form',
       'edit-sablon'
     ],
@@ -115,12 +117,24 @@
         });
         return names.sort();
       },
+      totalSablonCount: function () {
+        if (this.stats && typeof this.stats.totalSablon === 'number') {
+          return this.stats.totalSablon;
+        }
+        return this.sablonList.length;
+      },
       activeSablonCount: function () {
+        if (this.stats && typeof this.stats.activeSablon === 'number') {
+          return this.stats.activeSablon;
+        }
         return this.sablonList.filter(function (s) {
           return !s.statusSelesai;
         }).length;
       },
       doneSablonCount: function () {
+        if (this.stats && typeof this.stats.doneSablon === 'number') {
+          return this.stats.doneSablon;
+        }
         return this.sablonList.filter(function (s) {
           return s.statusSelesai;
         }).length;
@@ -163,6 +177,10 @@
       }
     },
     methods: {
+      onLocalPageSizeChange: function (val) {
+        this.localPageSize = val;
+        this.$emit('request-page-size', val);
+      },
       formatDate: function (ts) {
         return global.ZcpPesananService.formatDate(ts);
       },
@@ -380,7 +398,7 @@
             <div class="kpi-top">
               <div>
                 <div class="kpi-label">Total Batch Sablon</div>
-                <div class="kpi-value">{{ sablonList.length }}</div>
+                <div class="kpi-value">{{ totalSablonCount }}</div>
               </div>
               <div class="kpi-icon-box">
                 <span class="material-symbols-rounded">print</span>
@@ -675,7 +693,7 @@
             :current-page="currentPage"
             :page-size="localPageSize"
             @update:current-page="currentPage = $event"
-            @update:page-size="localPageSize = $event"
+            @update:page-size="onLocalPageSizeChange"
           ></table-pagination>
 
           <div
@@ -683,7 +701,7 @@
             style="padding: 12px 20px; border-top: 1px solid var(--border-color); text-align: center;"
           >
             <button type="button" class="btn btn-secondary btn-sm" @click="$emit('load-more')">
-              <span>Muat Data Sablon Lebih Lama (+150)</span>
+              <span>Muat Data Sablon Lebih Lama (+50)</span>
             </button>
           </div>
         </div>
