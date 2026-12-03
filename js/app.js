@@ -81,6 +81,7 @@
         expedisiList: [],
         asalPesananList: [],
         statusShopeeList: [],
+        groupSablonList: [],
         pesananList: [],
         sablonList: [],
         boronganRequestsList: [],
@@ -91,6 +92,7 @@
         loadingExpedisi: false,
         loadingAsalPesanan: false,
         loadingStatusShopee: false,
+        loadingGroupSablon: false,
         loadingPesanan: false,
         loadingSablon: false,
         loadingBoronganRequests: false,
@@ -461,6 +463,7 @@
         this.loadMasterExpedisi();
         this.loadMasterAsalPesanan();
         this.loadMasterStatusShopee();
+        this.loadMasterGroupSablon();
         this.loadUsers(false);
         if (
           global.ZcpSettingsService &&
@@ -566,6 +569,20 @@
           });
         } finally {
           this.loadingStatusShopee = false;
+        }
+      },
+      loadMasterGroupSablon: async function () {
+        this.loadingGroupSablon = true;
+        try {
+          this.groupSablonList = await global.ZcpMasterService.fetchGroupSablon();
+        } catch (err) {
+          this.addToast({
+            type: 'error',
+            message:
+              'Gagal memuat Master Group Sablon: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        } finally {
+          this.loadingGroupSablon = false;
         }
       },
       subscribeBoronganRequestsList: function () {
@@ -716,6 +733,7 @@
         this.expedisiList = [];
         this.asalPesananList = [];
         this.statusShopeeList = [];
+        this.groupSablonList = [];
         this.pesananList = [];
         this.sablonList = [];
         this.boronganRequestsList = [];
@@ -736,6 +754,7 @@
         this.loadingExpedisi = false;
         this.loadingAsalPesanan = false;
         this.loadingStatusShopee = false;
+        this.loadingGroupSablon = false;
         this.loadingPesanan = false;
         this.loadingSablon = false;
         this.loadingBoronganRequests = false;

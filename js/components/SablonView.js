@@ -506,7 +506,7 @@
               {{
                 (searchQuery || statusFilter !== 'all' || kategoriFilter)
                   ? 'Coba ubah filter atau kata kunci pencarian di atas.'
-                  : (isKaryawan ? 'Belum ada data sablon untuk diproses.' : 'Buat data sablon baru, upload film sablon, dan gunakan AI untuk mengisi jumlah sisi otomatis.')
+                  : (isKaryawan ? 'Belum ada data sablon untuk diproses.' : 'Buat data sablon baru, upload film sablon, dan hubungkan ke pesanan atau group sablon.')
               }}
             </p>
             <button

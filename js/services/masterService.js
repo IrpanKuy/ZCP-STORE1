@@ -9,6 +9,7 @@
   var ASAL_PESANAN_COLLECTION = 'master_asal_pesanan';
   var KATEGORI_PRODUK_COLLECTION = 'master_kategori_produk';
   var STATUS_SHOPEE_COLLECTION = 'master_status_shopee';
+  var GROUP_SABLON_COLLECTION = 'master_group_sablon';
 
   function getDbOrThrow() {
     var db = global.ZcpFirebase && global.ZcpFirebase.getDb();
@@ -620,6 +621,166 @@
           module: 'Master Status Pesanan Shopee',
           targetName: targetName || id,
           details: 'Menghapus master status pesanan Shopee'
+        });
+      }
+    },
+
+    fetchGroupSablon: async function () {
+      var db = getDbOrThrow();
+      var snap = await db.collection(GROUP_SABLON_COLLECTION).orderBy('createdAt', 'desc').get();
+      return snap.docs.map(function (doc) {
+        var data = doc.data() || {};
+        var rawIds = Array.isArray(data.pesananIds) ? data.pesananIds : [];
+        var seen = {};
+        var pesananIds = [];
+        for (var i = 0; i < rawIds.length; i++) {
+          var pid = String(rawIds[i] || '').trim();
+          if (pid && !seen[pid]) {
+            seen[pid] = true;
+            pesananIds.push(pid);
+          }
+        }
+        return {
+          id: doc.id,
+          namaGroup: data.namaGroup || '',
+          pesananIds: pesananIds,
+          catatan: data.catatan || '',
+          createdAt: data.createdAt || null,
+          updatedAt: data.updatedAt || null
+        };
+      });
+    },
+
+    addGroupSablon: async function (payload) {
+      var db = getDbOrThrow();
+      var namaGroup = (payload && payload.namaGroup ? String(payload.namaGroup) : '').trim();
+      if (!namaGroup) {
+        throw new Error('Nama group sablon wajib diisi.');
+      }
+      var rawIds = payload && Array.isArray(payload.pesananIds) ? payload.pesananIds : [];
+      var seen = {};
+      var pesananIds = [];
+      for (var i = 0; i < rawIds.length; i++) {
+        var pid = String(rawIds[i] || '').trim();
+        if (pid && !seen[pid]) {
+          seen[pid] = true;
+          pesananIds.push(pid);
+        }
+      }
+      var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+      var res = await db.collection(GROUP_SABLON_COLLECTION).add({
+        namaGroup: namaGroup,
+        pesananIds: pesananIds,
+        catatan: catatan,
+        createdAt: global.ZcpFirebase.serverTimestamp(),
+        updatedAt: global.ZcpFirebase.serverTimestamp()
+      });
+
+      if (global.ZcpActivityLogService) {
+        await global.ZcpActivityLogService.logActivity({
+          action: 'CREATE',
+          module: 'Master Group Sablon',
+          targetName: namaGroup,
+          details: 'Membuat group sablon baru (' + pesananIds.length + ' pesanan)'
+        });
+      }
+      return res;
+    },
+
+    updateGroupSablon: async function (id, payload) {
+      var db = getDbOrThrow();
+      var namaGroup = (payload && payload.namaGroup ? String(payload.namaGroup) : '').trim();
+      if (!id) {
+        throw new Error('ID group sablon tidak valid.');
+      }
+      if (!namaGroup) {
+        throw new Error('Nama group sablon wajib diisi.');
+      }
+      var rawIds = payload && Array.isArray(payload.pesananIds) ? payload.pesananIds : [];
+      var seen = {};
+      var pesananIds = [];
+      for (var i = 0; i < rawIds.length; i++) {
+        var pid = String(rawIds[i] || '').trim();
+        if (pid && !seen[pid]) {
+          seen[pid] = true;
+          pesananIds.push(pid);
+        }
+      }
+      var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+      await db.collection(GROUP_SABLON_COLLECTION).doc(id).update({
+        namaGroup: namaGroup,
+        pesananIds: pesananIds,
+        catatan: catatan,
+        updatedAt: global.ZcpFirebase.serverTimestamp()
+      });
+
+      if (global.ZcpActivityLogService) {
+        await global.ZcpActivityLogService.logActivity({
+          action: 'UPDATE',
+          module: 'Master Group Sablon',
+          targetName: namaGroup,
+          details: 'Memperbarui group sablon (' + pesananIds.length + ' pesanan)'
+        });
+      }
+    },
+
+    setPesananMembershipInGroups: async function (pesananId, targetGroupIds, allGroups) {
+      var db = getDbOrThrow();
+      var cleanPid = String(pesananId || '').trim();
+      if (!cleanPid) {
+        throw new Error('ID pesanan tidak valid.');
+      }
+      var targetMap = {};
+      (Array.isArray(targetGroupIds) ? targetGroupIds : []).forEach(function (gid) {
+        var cleanGid = String(gid || '').trim();
+        if (cleanGid) targetMap[cleanGid] = true;
+      });
+
+      var groups = Array.isArray(allGroups) ? allGroups : [];
+      var batch = db.batch();
+      var changedCount = 0;
+
+      for (var i = 0; i < groups.length; i++) {
+        var g = groups[i];
+        if (!g || !g.id) continue;
+        var currentIds = Array.isArray(g.pesananIds) ? g.pesananIds : [];
+        var currentlyIn = currentIds.indexOf(cleanPid) !== -1;
+        var shouldBeIn = Boolean(targetMap[g.id]);
+        if (currentlyIn === shouldBeIn) continue;
+
+        var nextIds = shouldBeIn
+          ? currentIds.concat([cleanPid])
+          : currentIds.filter(function (id) {
+              return id !== cleanPid;
+            });
+        batch.update(db.collection(GROUP_SABLON_COLLECTION).doc(g.id), {
+          pesananIds: nextIds,
+          updatedAt: global.ZcpFirebase.serverTimestamp()
+        });
+        changedCount++;
+      }
+
+      if (changedCount > 0) {
+        await batch.commit();
+      }
+      return changedCount;
+    },
+
+    deleteGroupSablon: async function (id, targetName) {
+      var db = getDbOrThrow();
+      if (!id) {
+        throw new Error('ID group sablon tidak valid.');
+      }
+      await db.collection(GROUP_SABLON_COLLECTION).doc(id).delete();
+
+      if (global.ZcpActivityLogService) {
+        await global.ZcpActivityLogService.logActivity({
+          action: 'DELETE',
+          module: 'Master Group Sablon',
+          targetName: targetName || id,
+          details: 'Menghapus master group sablon'
         });
       }
     }

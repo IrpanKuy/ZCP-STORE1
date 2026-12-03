@@ -1000,6 +1000,40 @@ textarea {
   gap: 6px;
 }
 
+.pesanan-table th,
+.pesanan-table td {
+  padding: 13px 12px;
+}
+
+.pesanan-table .col-actions {
+  width: 156px;
+}
+
+.pesanan-actions-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 144px;
+}
+
+.pesanan-actions-stack > .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.pesanan-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.pesanan-actions-row .btn {
+  width: 100%;
+  justify-content: center;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 .chips-wrap {
   display: flex;
   flex-wrap: wrap;
@@ -1489,6 +1523,10 @@ textarea {
 
   .action-group .btn {
     flex: 1;
+  }
+
+  .pesanan-actions-stack {
+    width: 100%;
   }
 
   .tabs-bar {

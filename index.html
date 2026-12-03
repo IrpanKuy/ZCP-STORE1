@@ -112,6 +112,7 @@
             :expedisi-list="expedisiList"
             :asal-pesanan-list="asalPesananList"
             :status-shopee-list="statusShopeeList"
+            :group-sablon-list="groupSablonList"
             :loading="loadingPesanan"
             :drive-ready="driveReady"
             :user-role="user.role"
@@ -120,6 +121,7 @@
             @notify="addToast"
             @request-confirm="openConfirm"
             @go-master="navigatePage('master-data')"
+            @refresh-group-sablon="loadMasterGroupSablon"
             @load-more="loadMorePesanan"
           ></pesanan-view>
 
@@ -173,6 +175,7 @@
             :ai-queue="sablonAiQueue"
             :pesanan-list="pesananList"
             :sablon-list="sablonList"
+            :group-sablon-list="groupSablonList"
             :ai-config="aiConfig"
             :drive-ready="driveReady"
             :user-role="user.role"
@@ -206,11 +209,14 @@
             :expedisi-list="expedisiList"
             :asal-pesanan-list="asalPesananList"
             :status-shopee-list="statusShopeeList"
+            :group-sablon-list="groupSablonList"
+            :pesanan-list="pesananList"
             :loading-produk="loadingProduk"
             :loading-kategori-produk="loadingKategoriProduk"
             :loading-expedisi="loadingExpedisi"
             :loading-asal-pesanan="loadingAsalPesanan"
             :loading-status-shopee="loadingStatusShopee"
+            :loading-group-sablon="loadingGroupSablon"
             :default-page-size="defaultPageSize"
             @notify="addToast"
             @request-confirm="openConfirm"
@@ -219,6 +225,7 @@
             @refresh-expedisi="loadMasterExpedisi"
             @refresh-asal-pesanan="loadMasterAsalPesanan"
             @refresh-status-shopee="loadMasterStatusShopee"
+            @refresh-group-sablon="loadMasterGroupSablon"
           ></master-data-view>
 
           <akun-karyawan-view
@@ -336,6 +343,7 @@
   <script src="./js/components/MasterExpedisiPanel.js"></script>
   <script src="./js/components/MasterAsalPesananPanel.js"></script>
   <script src="./js/components/MasterStatusShopeePanel.js"></script>
+  <script src="./js/components/MasterGroupSablonPanel.js"></script>
   <script src="./js/components/MasterDataView.js"></script>
   <script src="./js/components/AkunKaryawanView.js"></script>
   <script src="./js/components/ActivityLogView.js"></script>

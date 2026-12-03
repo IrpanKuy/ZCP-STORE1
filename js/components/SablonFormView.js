@@ -20,6 +20,12 @@
           return [];
         }
       },
+      groupSablonList: {
+        type: Array,
+        default: function () {
+          return [];
+        }
+      },
       aiConfig: {
         type: Object,
         default: function () {
@@ -40,7 +46,8 @@
     ],
     data: function () {
       return {
-        previewModalData: null
+        previewModalData: null,
+        selectedGroupByDraft: {}
       };
     },
     computed: {
@@ -211,6 +218,61 @@
           sisiInputs[slots[i].key] = 0;
         }
         block.sisiInputs = sisiInputs;
+      },
+      applyGroupToDraft: function (draft, groupId) {
+        if (this.isLocked || !draft || !groupId) return;
+        var group = (this.groupSablonList || []).find(function (g) {
+          return g.id === groupId;
+        });
+        if (!group) return;
+
+        var ids = Array.isArray(group.pesananIds) ? group.pesananIds : [];
+        var resolvedOrders = [];
+        for (var i = 0; i < ids.length; i++) {
+          var ord = this.pesananMap[ids[i]];
+          if (ord) {
+            resolvedOrders.push(ord);
+          }
+        }
+
+        if (!resolvedOrders.length) {
+          this.$emit('notify', {
+            type: 'warning',
+            message:
+              'Pesanan di group "' +
+              group.namaGroup +
+              '" belum ditemukan atau belum termuat.'
+          });
+          return;
+        }
+
+        var nextBlocks = resolvedOrders.map(function (order) {
+          var block = global.ZcpSablonQueueService.makeOrderBlock();
+          block.selectedPesananId = order.id;
+          block.searchText = '';
+          block.dropdownOpen = false;
+          block.legacyExtraSlots = [];
+          var sisiInputs = {};
+          var slots = global.ZcpSablonService.buildOrderSablonSlots(order);
+          for (var j = 0; j < slots.length; j++) {
+            sisiInputs[slots[j].key] = 0;
+          }
+          block.sisiInputs = sisiInputs;
+          return block;
+        });
+
+        draft.orderBlocks = nextBlocks;
+        if (!(draft.namaSablon || '').trim()) {
+          draft.namaSablon = group.namaGroup;
+        }
+        this.$emit('notify', {
+          type: 'success',
+          message:
+            nextBlocks.length +
+            ' pesanan dari group "' +
+            group.namaGroup +
+            '" otomatis dimuat. Silakan isi jumlah sisinya.'
+        });
       },
       clearOrderBlockSelection: function (block) {
         if (this.isLocked) return;
@@ -562,51 +624,13 @@
                 {{
                   formState.mode === 'edit'
                     ? 'Perbarui detail batch sablon, file cetak, dan pesanan terhubung.'
-                    : 'Anda dapat menambahkan lebih dari 1 sablon sekaligus dan menganalisis sisi otomatis.'
+                    : 'Isi detail batch sablon, upload file cetak, dan pilih pesanan atau group sablon.'
                 }}
               </div>
             </div>
           </div>
 
           <div class="sablon-form-topbar-actions">
-            <button
-              v-if="formState.mode === 'create'"
-              type="button"
-              class="btn btn-secondary"
-              :disabled="isLocked"
-              @click="addSablonDraft"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">add</span>
-              <span>Tambah Sablon</span>
-            </button>
-
-            <button
-              type="button"
-              class="btn btn-primary"
-              :disabled="isLocked || !draftsWithFilesCount"
-              @click="$emit('run-ai-all')"
-            >
-              <span v-if="aiQueue.running" class="spinner spinner-sm"></span>
-              <span v-else class="material-symbols-rounded" style="font-size: 18px;">auto_awesome</span>
-              <span>
-                {{
-                  aiQueue.running
-                    ? 'Memproses Queue AI...'
-                    : 'Isi Sisi Otomatis Semua Sablon' + (draftsWithFilesCount > 1 ? ' (' + draftsWithFilesCount + ')' : '')
-                }}
-              </span>
-            </button>
-
-            <button
-              v-if="aiQueue.running"
-              type="button"
-              class="btn btn-danger-outline"
-              @click="$emit('stop-ai-queue')"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">stop_circle</span>
-              <span>Hentikan Queue</span>
-            </button>
-
             <button
               v-if="formState.mode === 'create'"
               type="button"
@@ -641,56 +665,6 @@
           </div>
         </div>
 
-        <!-- Banner Progress Global Queue AI -->
-        <div
-          v-if="aiQueue.status === 'running' || aiQueue.status === 'done' || aiQueue.status === 'error'"
-          class="sablon-queue-banner"
-          :class="'is-' + aiQueue.status"
-        >
-          <div class="sablon-queue-banner-head">
-            <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-              <span v-if="aiQueue.status === 'running'" class="spinner spinner-sm"></span>
-              <span v-else class="material-symbols-rounded" style="font-size: 20px;">
-                {{ aiQueue.status === 'error' ? 'error' : 'task_alt' }}
-              </span>
-              <div style="min-width: 0;">
-                <div style="font-size: 13.5px; font-weight: 700;">
-                  <template v-if="aiQueue.status === 'running'">
-                    Queue AI Berjalan — Sablon {{ aiQueue.currentPos || 1 }} dari {{ aiQueue.totalInQueue || 1 }}
-                    <span v-if="aiQueue.currentSablonLabel">({{ aiQueue.currentSablonLabel }})</span>
-                  </template>
-                  <template v-else-if="aiQueue.status === 'done'">
-                    Queue Isi Sisi Otomatis Selesai
-                  </template>
-                  <template v-else>
-                    Queue Isi Sisi Otomatis Dihentikan
-                  </template>
-                </div>
-                <div class="form-hint" style="margin-top: 2px;">
-                  {{ aiQueue.stageText }}
-                  <span v-if="aiQueue.status === 'running'">
-                    • Anda dapat berpindah halaman lain sembari menunggu, progres tetap berjalan di kanan atas.
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div style="font-size: 13px; font-weight: 700; flex-shrink: 0;">
-              {{ aiQueue.percent }}%
-            </div>
-          </div>
-          <div class="ai-progress-track" style="margin-top: 8px;">
-            <div
-              class="ai-progress-fill"
-              :class="{
-                retrying: aiQueue.retryCountdown > 0,
-                done: aiQueue.status === 'done',
-                error: aiQueue.status === 'error'
-              }"
-              :style="{ width: Math.max(3, Math.min(100, Number(aiQueue.percent) || 0)) + '%' }"
-            ></div>
-          </div>
-        </div>
-
         <!-- Global Error -->
         <div v-if="formState.globalError" class="alert alert-danger" role="alert" style="margin-bottom: 16px;">
           <span class="material-symbols-rounded">error</span>
@@ -706,30 +680,10 @@
           >
             <div class="sablon-draft-header">
               <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <span class="badge-count">Sablon #{{ dIdx + 1 }}</span>
                 <strong style="font-size: 15px;">
                   {{ (draft.namaSablon || '').trim() || 'Draft Sablon Baru' }}
                 </strong>
-                <span
-                  v-if="getDraftAiBadge(draft)"
-                  class="status-badge"
-                  :class="getDraftAiBadge(draft).cls"
-                >
-                  {{ getDraftAiBadge(draft).label }}
-                </span>
               </div>
-
-              <button
-                v-if="formState.mode === 'create' && formState.drafts.length > 1"
-                type="button"
-                class="btn btn-ghost btn-sm"
-                style="color: var(--accent-danger);"
-                :disabled="isLocked"
-                @click="removeSablonDraft(dIdx)"
-              >
-                <span class="material-symbols-rounded" style="font-size: 17px;">delete</span>
-                <span>Hapus Sablon Ini</span>
-              </button>
             </div>
 
             <div class="sablon-draft-body">
@@ -899,142 +853,42 @@
                     </div>
                   </div>
                 </div>
-
-                <!-- Bar Isi Sisi Otomatis (Per Sablon) -->
-                <div class="sablon-ai-bar">
-                  <div style="flex: 1; min-width: 220px;">
-                    <div style="font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;">
-                      <span class="material-symbols-rounded" style="font-size: 18px; color: var(--accent-info);">auto_awesome</span>
-                      <span>Isi Sisi Otomatis dengan AI Gemini</span>
-                    </div>
-                    <div class="form-hint">
-                      {{
-                        (draft.aiState && draft.aiState.stageText)
-                          ? draft.aiState.stageText
-                          : 'Analisa file sablon di atas, hitung total desain yang sama, lalu cocokkan ke pesanan yang belum selesai.'
-                      }}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-sm"
-                    :disabled="isLocked || !draftHasFiles(draft)"
-                    @click="$emit('run-ai-single', draft.localId)"
-                  >
-                    <span
-                      v-if="draft.aiState && (draft.aiState.status === 'running' || draft.aiState.status === 'retrying')"
-                      class="spinner spinner-sm"
-                    ></span>
-                    <span v-else class="material-symbols-rounded" style="font-size: 17px;">smart_toy</span>
-                    <span>
-                      {{
-                        (draft.aiState && (draft.aiState.status === 'running' || draft.aiState.status === 'retrying'))
-                          ? 'Menganalisa...'
-                          : 'Isi Sisi Otomatis'
-                      }}
-                    </span>
-                  </button>
-                </div>
-
-                <!-- Progress Detail Per-Sablon -->
-                <div
-                  v-if="draft.aiState && (draft.aiState.status === 'queued' || draft.aiState.status === 'running' || draft.aiState.status === 'retrying')"
-                  class="ai-progress-box"
-                >
-                  <div class="ai-progress-meta">
-                    <span style="font-weight: 600;">{{ draft.aiState.stageText }}</span>
-                    <span style="font-weight: 700;">
-                      <template v-if="draft.aiState.totalOrders > 0">
-                        {{ draft.aiState.analyzedOrders }}/{{ draft.aiState.totalOrders }} pesanan •
-                      </template>
-                      {{ draft.aiState.percent }}%
-                    </span>
-                  </div>
-                  <div class="ai-progress-track">
-                    <div
-                      class="ai-progress-fill"
-                      :class="{ retrying: draft.aiState.status === 'retrying' }"
-                      :style="{ width: Math.max(4, Math.min(100, Number(draft.aiState.percent) || 0)) + '%' }"
-                    ></div>
-                  </div>
-                </div>
-
-                <!-- Error Per-Sablon -->
-                <div
-                  v-if="draft.aiState && draft.aiState.status === 'error'"
-                  class="alert alert-danger"
-                  style="margin-top: 8px;"
-                >
-                  <span class="material-symbols-rounded">error</span>
-                  <div>{{ draft.aiState.stageText }}</div>
-                </div>
-
-                <!-- Ringkasan Hasil Analisa AI -->
-                <div v-if="draft.aiState && draft.aiState.result" class="sablon-ai-result-box">
-                  <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;">
-                    <div style="font-size: 12.5px; font-weight: 700;">
-                      Hasil Analisa AI: {{ draft.aiState.result.summary }}
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon-sm"
-                      aria-label="Tutup ringkasan AI"
-                      @click="draft.aiState.result = null"
-                    >
-                      <span class="material-symbols-rounded" style="font-size: 16px;">close</span>
-                    </button>
-                  </div>
-
-                  <div
-                    v-if="draft.aiState.result.skippedFullCount > 0"
-                    class="form-hint"
-                    style="margin-top: 4px;"
-                  >
-                    • {{ draft.aiState.result.skippedFullCount }} pesanan aktif dilewati otomatis karena progres sablonnya sudah 100%.
-                  </div>
-
-                  <div
-                    v-if="draft.aiState.result.warnings && draft.aiState.result.warnings.length"
-                    style="margin-top: 6px; font-size: 12px; color: var(--accent-warning);"
-                  >
-                    <div v-for="(w, wIdx) in draft.aiState.result.warnings" :key="wIdx">
-                      • {{ w }}
-                    </div>
-                  </div>
-
-                  <div
-                    v-if="draft.aiState.result.matches && draft.aiState.result.matches.length"
-                    style="margin-top: 6px; display: flex; flex-direction: column; gap: 4px;"
-                  >
-                    <div
-                      v-for="m in draft.aiState.result.matches"
-                      :key="m.pesananId"
-                      class="form-hint"
-                      style="font-size: 12px;"
-                    >
-                      ✓ <strong>{{ m.namaPemesan }}</strong> ({{ m.namaProduk }}):
-                      <span v-if="m.reason">{{ m.reason }}</span>
-                    </div>
-                  </div>
-                </div>
               </div>
 
               <!-- 2. Dynamic Multi-Order Selector -->
               <div class="form-group">
-                <div class="sisi-header-row" style="margin-bottom: 8px;">
+                <div class="sisi-header-row" style="margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
                   <label class="form-label" style="margin: 0;">
                     Pesanan Terhubung &amp; Jumlah per Sisi <span class="required">*</span>
                   </label>
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    :disabled="isLocked"
-                    @click="addOrderBlock(draft)"
-                  >
-                    <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
-                    <span>Tambah Pesanan</span>
-                  </button>
+                  <div class="action-group" style="flex-wrap: wrap;">
+                    <select
+                      v-if="groupSablonList.length"
+                      :value="selectedGroupByDraft[draft.localId] || ''"
+                      class="form-select"
+                      style="min-width: 240px; height: 34px; font-size: 13px; padding: 4px 10px;"
+                      :disabled="isLocked"
+                      @change="selectedGroupByDraft[draft.localId] = $event.target.value; applyGroupToDraft(draft, $event.target.value)"
+                    >
+                      <option value="">-- Pilih Group Sablon (Isi Otomatis) --</option>
+                      <option
+                        v-for="grp in groupSablonList"
+                        :key="grp.id"
+                        :value="grp.id"
+                      >
+                        {{ grp.namaGroup }} ({{ (grp.pesananIds || []).length }} pesanan)
+                      </option>
+                    </select>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      :disabled="isLocked"
+                      @click="addOrderBlock(draft)"
+                    >
+                      <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
+                      <span>Tambah Pesanan</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div class="sablon-blocks-wrap">
@@ -1213,18 +1067,7 @@
 
         <!-- Bottom Action Bar -->
         <div class="card sablon-form-footer-bar">
-          <div>
-            <button
-              v-if="formState.mode === 'create'"
-              type="button"
-              class="btn btn-secondary"
-              :disabled="isLocked"
-              @click="addSablonDraft"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">add</span>
-              <span>Tambah Sablon Lagi</span>
-            </button>
-          </div>
+          <div></div>
 
           <div class="action-group" style="flex-wrap: wrap;">
             <span v-if="formState.saveProgressText" class="form-hint" style="margin-right: 8px;">
@@ -1236,7 +1079,7 @@
               :disabled="formState.savingAll"
               @click="$emit('back')"
             >
-              {{ aiQueue.running ? 'Kembali (Lanjut di Latar)' : 'Batal' }}
+              Batal
             </button>
             <button
               type="button"
@@ -1251,8 +1094,6 @@
                     ? 'Menyimpan...'
                     : formState.mode === 'edit'
                     ? 'Simpan Perubahan'
-                    : formState.drafts.length > 1
-                    ? 'Simpan Semua Sablon (' + formState.drafts.length + ')'
                     : 'Simpan Sablon'
                 }}
               </span>

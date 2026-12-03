@@ -203,6 +203,13 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.namaStatus);
     }
 
+    // Master Data Group Sablon (namaGroup, pesananIds)
+    match /master_group_sablon/{groupId} {
+      allow read, delete: if isActiveUser();
+      allow create, update: if isActiveUser()
+        && isNonEmptyString(request.resource.data.namaGroup);
+    }
+
     // Koleksi Pesanan (Karyawan read-only di menu Pesanan; hanya Superadmin boleh membatalkan Selesai)
     match /pesanan/{pesananId} {
       allow read: if isActiveUser();

@@ -10,7 +10,8 @@
       MasterKategoriProdukPanel: global.ZcpComponents.MasterKategoriProdukPanel,
       MasterExpedisiPanel: global.ZcpComponents.MasterExpedisiPanel,
       MasterAsalPesananPanel: global.ZcpComponents.MasterAsalPesananPanel,
-      MasterStatusShopeePanel: global.ZcpComponents.MasterStatusShopeePanel
+      MasterStatusShopeePanel: global.ZcpComponents.MasterStatusShopeePanel,
+      MasterGroupSablonPanel: global.ZcpComponents.MasterGroupSablonPanel
     },
     props: {
       produkList: {
@@ -43,11 +44,24 @@
           return [];
         }
       },
+      groupSablonList: {
+        type: Array,
+        default: function () {
+          return [];
+        }
+      },
+      pesananList: {
+        type: Array,
+        default: function () {
+          return [];
+        }
+      },
       loadingProduk: { type: Boolean, default: false },
       loadingKategoriProduk: { type: Boolean, default: false },
       loadingExpedisi: { type: Boolean, default: false },
       loadingAsalPesanan: { type: Boolean, default: false },
       loadingStatusShopee: { type: Boolean, default: false },
+      loadingGroupSablon: { type: Boolean, default: false },
       defaultPageSize: {
         type: [Number, String],
         default: 10
@@ -60,7 +74,8 @@
       'refresh-kategori-produk',
       'refresh-expedisi',
       'refresh-asal-pesanan',
-      'refresh-status-shopee'
+      'refresh-status-shopee',
+      'refresh-group-sablon'
     ],
     data: function () {
       return {
@@ -216,6 +231,19 @@
             <span>Status Pesanan Shopee</span>
             <span class="tab-count">{{ statusShopeeList.length }}</span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'group-sablon'"
+            class="tab-btn"
+            :class="{ active: activeTab === 'group-sablon' }"
+            @click="activeTab = 'group-sablon'"
+          >
+            <span class="material-symbols-rounded" style="font-size: 19px;">workspaces</span>
+            <span>Group Sablon</span>
+            <span class="tab-count">{{ groupSablonList.length }}</span>
+          </button>
         </div>
 
         <master-produk-panel
@@ -260,7 +288,7 @@
         ></master-asal-pesanan-panel>
 
         <master-status-shopee-panel
-          v-else
+          v-else-if="activeTab === 'status-shopee'"
           :status-shopee-list="statusShopeeList"
           :loading="loadingStatusShopee"
           :default-page-size="defaultPageSize"
@@ -268,6 +296,17 @@
           @request-confirm="$emit('request-confirm', $event)"
           @changed="$emit('refresh-status-shopee')"
         ></master-status-shopee-panel>
+
+        <master-group-sablon-panel
+          v-else
+          :group-sablon-list="groupSablonList"
+          :pesanan-list="pesananList"
+          :loading="loadingGroupSablon"
+          :default-page-size="defaultPageSize"
+          @notify="$emit('notify', $event)"
+          @request-confirm="$emit('request-confirm', $event)"
+          @changed="$emit('refresh-group-sablon')"
+        ></master-group-sablon-panel>
       </div>
     `
   };

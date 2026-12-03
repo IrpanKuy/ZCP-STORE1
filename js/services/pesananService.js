@@ -458,10 +458,28 @@
     };
   }
 
+  function getTimestampMs(ts) {
+    if (!ts) return 0;
+    if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+    if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+    if (ts instanceof Date) return ts.getTime();
+    var num = Number(ts);
+    return isNaN(num) ? 0 : num;
+  }
+
+  function sortOrdersNewestFirst(list) {
+    return (Array.isArray(list) ? list : []).slice().sort(function (a, b) {
+      return getTimestampMs(b && b.createdAt) - getTimestampMs(a && a.createdAt);
+    });
+  }
+
   global.ZcpPesananService = {
     formatDate: formatDate,
     formatDateString: formatDateString,
     formatFileSize: formatFileSize,
+    getTimestampMs: getTimestampMs,
+    sortOrdersNewestFirst: sortOrdersNewestFirst,
     getDaysUntilDeadline: getDaysUntilDeadline,
     getDeadlineStatus: getDeadlineStatus,
     normalizeKontribusiList: normalizeKontribusiList,

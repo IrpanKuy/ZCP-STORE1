@@ -317,25 +317,20 @@
         });
       },
       activeFilteredOrders: function () {
-        return this.filteredList
-          .filter(function (o) {
-            return !o.statusSelesai;
-          })
-          .sort(function (a, b) {
-            var aHas = Boolean(a.tanggalDeadline);
-            var bHas = Boolean(b.tanggalDeadline);
-            if (aHas && !bHas) return -1;
-            if (!aHas && bHas) return 1;
-            if (aHas && bHas && a.tanggalDeadline !== b.tanggalDeadline) {
-              return a.tanggalDeadline < b.tanggalDeadline ? -1 : 1;
-            }
-            return 0;
-          });
+        var active = this.filteredList.filter(function (o) {
+          return !o.statusSelesai;
+        });
+        return global.ZcpPesananService && global.ZcpPesananService.sortOrdersNewestFirst
+          ? global.ZcpPesananService.sortOrdersNewestFirst(active)
+          : active;
       },
       doneFilteredOrders: function () {
-        return this.filteredList.filter(function (o) {
+        var done = this.filteredList.filter(function (o) {
           return o.statusSelesai;
         });
+        return global.ZcpPesananService && global.ZcpPesananService.sortOrdersNewestFirst
+          ? global.ZcpPesananService.sortOrdersNewestFirst(done)
+          : done;
       },
       isKaryawan: function () {
         return this.userRole === 'karyawan';

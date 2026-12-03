@@ -61,6 +61,12 @@
           return [];
         }
       },
+      groupSablonList: {
+        type: Array,
+        default: function () {
+          return [];
+        }
+      },
       loading: { type: Boolean, default: false },
       driveReady: { type: Boolean, default: false },
       userRole: { type: String, default: 'superadmin' },
@@ -70,7 +76,7 @@
         default: 10
       }
     },
-    emits: ['notify', 'request-confirm', 'go-master', 'load-more'],
+    emits: ['notify', 'request-confirm', 'go-master', 'refresh-group-sablon', 'load-more'],
     data: function () {
       return {
         searchQuery: '',
@@ -107,7 +113,13 @@
           removedFileIds: [],
           stagedFiles: []
         },
-        previewOrder: null
+        previewOrder: null,
+        groupModalOrder: null,
+        groupModalSelectedIds: [],
+        newGroupName: '',
+        newGroupCatatan: '',
+        groupModalError: '',
+        savingGroupModal: false
       };
     },
     watch: {
@@ -290,11 +302,17 @@
           );
         });
       },
+      sortedFilteredList: function () {
+        if (global.ZcpPesananService && global.ZcpPesananService.sortOrdersNewestFirst) {
+          return global.ZcpPesananService.sortOrdersNewestFirst(this.filteredList);
+        }
+        return this.filteredList;
+      },
       paginatedList: function () {
-        if (this.localPageSize === 'all') return this.filteredList;
+        if (this.localPageSize === 'all') return this.sortedFilteredList;
         var size = Number(this.localPageSize) || 10;
         var start = (this.currentPage - 1) * size;
-        return this.filteredList.slice(start, start + size);
+        return this.sortedFilteredList.slice(start, start + size);
       },
       formTotalPcs: function () {
         return (this.form.produkItems || []).reduce(function (sum, row) {
@@ -1035,6 +1053,105 @@
             });
           }
         });
+      },
+      getOrderGroups: function (pesananId) {
+        if (!pesananId || !Array.isArray(this.groupSablonList)) return [];
+        return this.groupSablonList.filter(function (g) {
+          return Array.isArray(g.pesananIds) && g.pesananIds.indexOf(pesananId) !== -1;
+        });
+      },
+      openGroupModal: function (order) {
+        if (this.isReadOnly || !order) return;
+        this.groupModalOrder = order;
+        this.groupModalSelectedIds = this.getOrderGroups(order.id).map(function (g) {
+          return g.id;
+        });
+        this.newGroupName = '';
+        this.newGroupCatatan = '';
+        this.groupModalError = '';
+        this.savingGroupModal = false;
+      },
+      closeGroupModal: function () {
+        if (this.savingGroupModal) return;
+        this.groupModalOrder = null;
+      },
+      toggleGroupSelection: function (groupId) {
+        if (this.savingGroupModal) return;
+        var idx = this.groupModalSelectedIds.indexOf(groupId);
+        if (idx === -1) {
+          this.groupModalSelectedIds.push(groupId);
+        } else {
+          this.groupModalSelectedIds.splice(idx, 1);
+        }
+      },
+      createNewGroupFromModal: async function () {
+        if (!this.groupModalOrder || this.savingGroupModal) return;
+        this.groupModalError = '';
+        var cleanName = this.newGroupName.trim();
+        if (!cleanName) {
+          this.groupModalError = 'Nama group baru wajib diisi.';
+          return;
+        }
+        var duplicate = (this.groupSablonList || []).some(function (g) {
+          return (g.namaGroup || '').trim().toLowerCase() === cleanName.toLowerCase();
+        });
+        if (duplicate) {
+          this.groupModalError = 'Group sablon "' + cleanName + '" sudah ada. Silakan centang dari daftar di atas.';
+          return;
+        }
+
+        this.savingGroupModal = true;
+        try {
+          var res = await global.ZcpMasterService.addGroupSablon({
+            namaGroup: cleanName,
+            pesananIds: [this.groupModalOrder.id],
+            catatan: this.newGroupCatatan.trim()
+          });
+          if (res && res.id && this.groupModalSelectedIds.indexOf(res.id) === -1) {
+            this.groupModalSelectedIds.push(res.id);
+          }
+          this.newGroupName = '';
+          this.newGroupCatatan = '';
+          this.$emit('refresh-group-sablon');
+          this.$emit('notify', {
+            type: 'success',
+            message:
+              'Group "' +
+              cleanName +
+              '" dibuat dan pesanan "' +
+              this.groupModalOrder.namaPemesan +
+              '" langsung dimasukkan.'
+          });
+        } catch (err) {
+          this.groupModalError = (err && err.message) || 'Gagal membuat group baru.';
+        } finally {
+          this.savingGroupModal = false;
+        }
+      },
+      saveOrderGroupMembership: async function () {
+        if (!this.groupModalOrder || this.savingGroupModal) return;
+        this.groupModalError = '';
+        this.savingGroupModal = true;
+        try {
+          await global.ZcpMasterService.setPesananMembershipInGroups(
+            this.groupModalOrder.id,
+            this.groupModalSelectedIds,
+            this.groupSablonList
+          );
+          this.$emit('refresh-group-sablon');
+          this.$emit('notify', {
+            type: 'success',
+            message:
+              'Pengaturan group untuk pesanan "' +
+              this.groupModalOrder.namaPemesan +
+              '" disimpan.'
+          });
+          this.groupModalOrder = null;
+        } catch (err) {
+          this.groupModalError = (err && err.message) || 'Gagal menyimpan pengaturan group.';
+        } finally {
+          this.savingGroupModal = false;
+        }
       }
     },
     template: `
@@ -1188,7 +1305,7 @@
           </div>
 
           <div v-else class="table-container">
-            <table class="data-table responsive-table">
+            <table class="data-table responsive-table pesanan-table">
               <thead>
                 <tr>
                   <th class="col-no">No</th>
@@ -1219,6 +1336,20 @@
                         <span class="asal-badge">
                           <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
                           <span>{{ order.namaAsalPesanan }}</span>
+                        </span>
+                      </div>
+                      <div
+                        v-if="getOrderGroups(order.id).length"
+                        class="chips-wrap"
+                        style="margin-top: 5px;"
+                      >
+                        <span
+                          v-for="grp in getOrderGroups(order.id)"
+                          :key="grp.id"
+                          class="template-badge"
+                          title="Group Sablon"
+                        >
+                          <span class="material-symbols-rounded" style="font-size: 12px; vertical-align: middle; margin-right: 3px;">workspaces</span>{{ grp.namaGroup }}
                         </span>
                       </div>
                       <div v-if="order.catatan" class="note-preview" :title="order.catatan">
@@ -1348,25 +1479,35 @@
                       </span>
                     </div>
                   </td>
-                  <td data-label="Dibuat">{{ formatDate(order.createdAt) }}</td>
+                  <td data-label="Dibuat" style="white-space: nowrap; font-size: 13px; color: var(--text-secondary);">{{ formatDate(order.createdAt) }}</td>
                   <td v-if="!isReadOnly" class="col-actions" data-label="Aksi">
-                    <div class="action-group">
+                    <div class="pesanan-actions-stack">
                       <button
                         type="button"
                         class="btn btn-secondary btn-sm"
-                        @click="openEditModal(order)"
+                        @click="openGroupModal(order)"
                       >
-                        <span class="material-symbols-rounded" style="font-size: 16px;">edit</span>
-                        <span>Edit</span>
+                        <span class="material-symbols-rounded" style="font-size: 16px;">workspaces</span>
+                        <span>Atur Group</span>
                       </button>
-                      <button
-                        type="button"
-                        class="btn btn-danger btn-sm"
-                        @click="confirmDelete(order)"
-                      >
-                        <span class="material-symbols-rounded" style="font-size: 16px;">delete</span>
-                        <span>Hapus</span>
-                      </button>
+                      <div class="pesanan-actions-row">
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          @click="openEditModal(order)"
+                        >
+                          <span class="material-symbols-rounded" style="font-size: 15px;">edit</span>
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-danger btn-sm"
+                          @click="confirmDelete(order)"
+                        >
+                          <span class="material-symbols-rounded" style="font-size: 15px;">delete</span>
+                          <span>Hapus</span>
+                        </button>
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -1893,6 +2034,129 @@
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+
+        <div
+          v-if="groupModalOrder"
+          class="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          @click.self="closeGroupModal"
+        >
+          <div class="modal-card modal-md">
+            <div class="modal-header">
+              <div>
+                <h3 class="modal-title">Atur Group Sablon</h3>
+                <p class="modal-subtitle">
+                  {{ groupModalOrder.namaPemesan }} • {{ groupModalOrder.namaProduk }} ({{ groupModalOrder.jumlahProduk }} pcs)
+                </p>
+              </div>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon"
+                :disabled="savingGroupModal"
+                @click="closeGroupModal"
+              >
+                <span class="material-symbols-rounded">close</span>
+              </button>
+            </div>
+
+            <div class="modal-body">
+              <div v-if="groupModalError" class="alert-error">{{ groupModalError }}</div>
+
+              <div class="form-group">
+                <label class="form-label">Masukkan ke Group yang Sudah Ada</label>
+                <div
+                  v-if="!groupSablonList.length"
+                  class="form-hint"
+                  style="padding: 10px 12px; border: 1px dashed var(--border-color); border-radius: var(--radius-md);"
+                >
+                  Belum ada Group Sablon. Buat group baru di bawah ini.
+                </div>
+                <div
+                  v-else
+                  style="max-height: 210px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 6px;"
+                >
+                  <label
+                    v-for="grp in groupSablonList"
+                    :key="grp.id"
+                    style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer;"
+                    :style="groupModalSelectedIds.indexOf(grp.id) !== -1 ? 'background: var(--bg-soft);' : ''"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="groupModalSelectedIds.indexOf(grp.id) !== -1"
+                      :disabled="savingGroupModal"
+                      @change="toggleGroupSelection(grp.id)"
+                    />
+                    <div style="flex: 1; min-width: 0;">
+                      <div style="font-size: 13.5px; font-weight: 600;">
+                        {{ grp.namaGroup }}
+                      </div>
+                      <div class="form-hint">
+                        {{ (grp.pesananIds || []).length }} pesanan
+                        <template v-if="grp.catatan"> • {{ grp.catatan }}</template>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div
+                style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;"
+              >
+                <label class="form-label">Atau Buat Group Baru</label>
+                <div class="form-group" style="margin-bottom: 8px;">
+                  <input
+                    v-model="newGroupName"
+                    type="text"
+                    class="form-control"
+                    placeholder="Nama group baru (mis. Kloter Siang 3 Des)"
+                    :disabled="savingGroupModal"
+                  />
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <input
+                    v-model="newGroupCatatan"
+                    type="text"
+                    class="form-control"
+                    placeholder="Catatan group (opsional)"
+                    :disabled="savingGroupModal"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    style="white-space: nowrap;"
+                    :disabled="savingGroupModal || !newGroupName.trim()"
+                    @click="createNewGroupFromModal"
+                  >
+                    <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
+                    <span>Buat &amp; Masukkan</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-footer">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                :disabled="savingGroupModal"
+                @click="closeGroupModal"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="savingGroupModal"
+                @click="saveOrderGroupMembership"
+              >
+                <span v-if="savingGroupModal" class="spinner spinner-sm"></span>
+                <span>{{ savingGroupModal ? 'Menyimpan...' : 'Simpan Pilihan Group' }}</span>
+              </button>
+            </div>
           </div>
         </div>
 
