@@ -85,6 +85,7 @@
         produkFilter: '',
         asalFilter: '',
         statusShopeeFilter: '',
+        sortOrder: 'oldest',
         currentPage: 1,
         localPageSize: this.defaultPageSize,
         modalOpen: false,
@@ -143,6 +144,9 @@
         this.currentPage = 1;
       },
       statusShopeeFilter: function () {
+        this.currentPage = 1;
+      },
+      sortOrder: function () {
         this.currentPage = 1;
       }
     },
@@ -303,8 +307,8 @@
         });
       },
       sortedFilteredList: function () {
-        if (global.ZcpPesananService && global.ZcpPesananService.sortOrdersNewestFirst) {
-          return global.ZcpPesananService.sortOrdersNewestFirst(this.filteredList);
+        if (global.ZcpPesananService && global.ZcpPesananService.sortOrdersByCreatedAt) {
+          return global.ZcpPesananService.sortOrdersByCreatedAt(this.filteredList, this.sortOrder);
         }
         return this.filteredList;
       },
@@ -1269,6 +1273,11 @@
                 </option>
               </select>
 
+              <select v-model="sortOrder" class="filter-select" aria-label="Urutkan pesanan">
+                <option value="oldest">Urutkan: Terlama</option>
+                <option value="newest">Urutkan: Terbaru</option>
+              </select>
+
               <button v-if="!isReadOnly" type="button" class="btn btn-primary" @click="openAddModal">
                 <span class="material-symbols-rounded" style="font-size: 19px;">add</span>
                 <span>Tambah Pesanan</span>
@@ -2086,6 +2095,7 @@
                   >
                     <input
                       type="checkbox"
+                      class="op-checkbox"
                       :checked="groupModalSelectedIds.indexOf(grp.id) !== -1"
                       :disabled="savingGroupModal"
                       @change="toggleGroupSelection(grp.id)"

@@ -468,10 +468,16 @@
     return isNaN(num) ? 0 : num;
   }
 
-  function sortOrdersNewestFirst(list) {
+  function sortOrdersByCreatedAt(list, direction) {
+    var dir = direction === 'oldest' ? 'oldest' : 'newest';
     return (Array.isArray(list) ? list : []).slice().sort(function (a, b) {
-      return getTimestampMs(b && b.createdAt) - getTimestampMs(a && a.createdAt);
+      var diff = getTimestampMs(a && a.createdAt) - getTimestampMs(b && b.createdAt);
+      return dir === 'oldest' ? diff : -diff;
     });
+  }
+
+  function sortOrdersNewestFirst(list) {
+    return sortOrdersByCreatedAt(list, 'newest');
   }
 
   global.ZcpPesananService = {
@@ -479,6 +485,7 @@
     formatDateString: formatDateString,
     formatFileSize: formatFileSize,
     getTimestampMs: getTimestampMs,
+    sortOrdersByCreatedAt: sortOrdersByCreatedAt,
     sortOrdersNewestFirst: sortOrdersNewestFirst,
     getDaysUntilDeadline: getDaysUntilDeadline,
     getDeadlineStatus: getDeadlineStatus,

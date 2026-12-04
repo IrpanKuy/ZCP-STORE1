@@ -499,38 +499,41 @@
           return label + ': Jumlah perulangan harus antara 1 sampai 20.';
         }
 
+        var hanyaCatatSablon = Boolean(draft.hanyaCatatSablon);
         var pesananItems = [];
-        for (var i = 0; i < draft.orderBlocks.length; i++) {
-          var block = draft.orderBlocks[i];
-          var order = this.getOrderForBlock(block);
-          if (!order) {
-            draft.formError = 'Pesanan pada baris ke-' + (i + 1) + ' belum dipilih.';
-            return label + ': ' + draft.formError;
+        if (!hanyaCatatSablon) {
+          for (var i = 0; i < draft.orderBlocks.length; i++) {
+            var block = draft.orderBlocks[i];
+            var order = this.getOrderForBlock(block);
+            if (!order) {
+              draft.formError = 'Pesanan pada baris ke-' + (i + 1) + ' belum dipilih.';
+              return label + ': ' + draft.formError;
+            }
+            var slots = this.getOrderSlots(order, block);
+            var sisiQuantities = {};
+            var sisiSlotMap = {};
+            var sumSide = 0;
+            for (var s = 0; s < slots.length; s++) {
+              var sl = slots[s];
+              var q = Math.max(0, parseInt(block.sisiInputs[sl.key], 10) || 0);
+              sisiQuantities[sl.key] = q;
+              sisiSlotMap[sl.key] = sl.sides.slice();
+              sumSide += q;
+            }
+            if (sumSide <= 0) {
+              draft.formError =
+                'Isi minimal 1 jumlah sablon (> 0) untuk pesanan "' + order.namaPemesan + '".';
+              return label + ': ' + draft.formError;
+            }
+            pesananItems.push({
+              pesananId: order.id,
+              namaPemesan: order.namaPemesan,
+              namaProduk: order.namaProduk,
+              jumlahProduk: order.jumlahProduk || 0,
+              sisiQuantities: sisiQuantities,
+              sisiSlotMap: sisiSlotMap
+            });
           }
-          var slots = this.getOrderSlots(order, block);
-          var sisiQuantities = {};
-          var sisiSlotMap = {};
-          var sumSide = 0;
-          for (var s = 0; s < slots.length; s++) {
-            var sl = slots[s];
-            var q = Math.max(0, parseInt(block.sisiInputs[sl.key], 10) || 0);
-            sisiQuantities[sl.key] = q;
-            sisiSlotMap[sl.key] = sl.sides.slice();
-            sumSide += q;
-          }
-          if (sumSide <= 0) {
-            draft.formError =
-              'Isi minimal 1 jumlah sablon (> 0) untuk pesanan "' + order.namaPemesan + '".';
-            return label + ': ' + draft.formError;
-          }
-          pesananItems.push({
-            pesananId: order.id,
-            namaPemesan: order.namaPemesan,
-            namaProduk: order.namaProduk,
-            jumlahProduk: order.jumlahProduk || 0,
-            sisiQuantities: sisiQuantities,
-            sisiSlotMap: sisiSlotMap
-          });
         }
 
         if (draft.stagedFiles.length > 0 && !this.driveReady) {
@@ -542,6 +545,7 @@
         return {
           namaSablon: namaSablon,
           jumlahPerulangan: perulangan,
+          hanyaCatatSablon: hanyaCatatSablon,
           pesananItems: pesananItems
         };
       },
@@ -582,6 +586,7 @@
           return {
             namaSablon: entry.data.namaSablon,
             jumlahPerulangan: entry.data.jumlahPerulangan,
+            hanyaCatatSablon: Boolean(entry.data.hanyaCatatSablon),
             pesananItems: entry.data.pesananItems,
             catatan: (d.catatan || '').trim(),
             rawFiles: rawFiles,
@@ -855,8 +860,31 @@
                 </div>
               </div>
 
-              <!-- 2. Dynamic Multi-Order Selector -->
+              <!-- Toggle Hanya Catat Sablon -->
               <div class="form-group">
+                <label class="sablon-toggle-card" :class="{ active: draft.hanyaCatatSablon }">
+                  <input
+                    v-model="draft.hanyaCatatSablon"
+                    type="checkbox"
+                    class="sr-only"
+                    :disabled="isLocked"
+                  />
+                  <span class="switch-track" aria-hidden="true">
+                    <span class="switch-thumb"></span>
+                  </span>
+                  <div style="flex: 1;">
+                    <div style="font-size: 13.5px; font-weight: 600;">
+                      Hanya Catat Sablon ({{ draft.hanyaCatatSablon ? 'ON' : 'OFF' }})
+                    </div>
+                    <div class="form-hint">
+                      Jika ON, Anda tidak perlu mengisi data pesanan — cukup catat nama sablon, jumlah perulangan, file, dan catatan.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <!-- 2. Dynamic Multi-Order Selector -->
+              <div v-if="!draft.hanyaCatatSablon" class="form-group">
                 <div class="sisi-header-row" style="margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
                   <label class="form-label" style="margin: 0;">
                     Pesanan Terhubung &amp; Jumlah per Sisi <span class="required">*</span>

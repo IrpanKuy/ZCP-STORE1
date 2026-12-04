@@ -498,6 +498,7 @@
                     >
                       <input
                         type="checkbox"
+                        class="op-checkbox"
                         :checked="isOrderSelected(order.id)"
                         :disabled="saving"
                         @change="toggleOrderSelection(order.id)"

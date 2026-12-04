@@ -69,6 +69,7 @@
         kategoriFilter: '',
         asalFilter: '',
         statusShopeeFilter: '',
+        sortOrder: 'oldest',
         currentPage: 1,
         localPageSize: this.defaultPageSize,
         selectedIds: [],
@@ -114,6 +115,9 @@
         this.currentPage = 1;
       },
       statusShopeeFilter: function () {
+        this.currentPage = 1;
+      },
+      sortOrder: function () {
         this.currentPage = 1;
       },
       pesananList: {
@@ -320,16 +324,16 @@
         var active = this.filteredList.filter(function (o) {
           return !o.statusSelesai;
         });
-        return global.ZcpPesananService && global.ZcpPesananService.sortOrdersNewestFirst
-          ? global.ZcpPesananService.sortOrdersNewestFirst(active)
+        return global.ZcpPesananService && global.ZcpPesananService.sortOrdersByCreatedAt
+          ? global.ZcpPesananService.sortOrdersByCreatedAt(active, this.sortOrder)
           : active;
       },
       doneFilteredOrders: function () {
         var done = this.filteredList.filter(function (o) {
           return o.statusSelesai;
         });
-        return global.ZcpPesananService && global.ZcpPesananService.sortOrdersNewestFirst
-          ? global.ZcpPesananService.sortOrdersNewestFirst(done)
+        return global.ZcpPesananService && global.ZcpPesananService.sortOrdersByCreatedAt
+          ? global.ZcpPesananService.sortOrdersByCreatedAt(done, this.sortOrder)
           : done;
       },
       isKaryawan: function () {
@@ -1286,6 +1290,11 @@
                 <option v-for="sName in statusShopeeFilterOptions" :key="sName" :value="sName">
                   {{ sName }}
                 </option>
+              </select>
+
+              <select v-model="sortOrder" class="filter-select" aria-label="Urutkan pesanan">
+                <option value="oldest">Urutkan: Terlama</option>
+                <option value="newest">Urutkan: Terbaru</option>
               </select>
 
               <button
