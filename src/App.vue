@@ -1,0 +1,1444 @@
+<template>
+<!-- Splash Loader saat mengecek sesi login -->
+<div v-if="authLoading" class="app-splash">
+  <div class="spinner spinner-lg"></div>
+  <div>Memuat ZCP STORE...</div>
+</div>
+
+<!-- Halaman Login Admin -->
+<login-view
+  v-else-if="!user"
+  :firebase-ready="firebaseReady"
+  :theme="theme"
+  @toggle-theme="toggleTheme"
+  @notify="addToast"
+></login-view>
+
+<!-- Layout Utama Setelah Login -->
+<div v-else class="app-shell">
+  <app-sidebar
+    :current-page="currentPage"
+    :open="sidebarOpen"
+    :user-email="user.email"
+    :user-name="user.nama"
+    :user-role="user.role"
+    :pesanan-count="sidebarCounts.pesananCount"
+    :active-pesanan-count="sidebarCounts.activePesananCount"
+    :sablon-count="sidebarCounts.sablonCount"
+    :produk-count="sidebarCounts.produkCount"
+    :kategori-count="sidebarCounts.kategoriCount"
+    :expedisi-count="sidebarCounts.expedisiCount"
+    :asal-pesanan-count="sidebarCounts.asalPesananCount"
+    :status-shopee-count="sidebarCounts.statusShopeeCount"
+    :borongan-badge-count="sidebarCounts.boronganBadgeCount"
+    :users-count="sidebarCounts.usersCount"
+    @navigate="navigatePage"
+    @close="sidebarOpen = false"
+    @logout="requestLogout"
+  ></app-sidebar>
+
+  <div class="main-wrapper">
+    <app-navbar
+      :page-title="activePageMeta.title"
+      :breadcrumb="activePageMeta.breadcrumb"
+      :theme="theme"
+      :user-email="user.email"
+      :user-name="user.nama"
+      :user-role="user.role"
+      :current-page="currentPage"
+      :sablon-ai-queue="sablonAiQueue"
+      @toggle-sidebar="sidebarOpen = !sidebarOpen"
+      @toggle-theme="toggleTheme"
+      @logout="requestLogout"
+      @open-sablon-form="openSablonFormFromNavbar"
+      @dismiss-ai-queue="dismissSablonAiQueue"
+    ></app-navbar>
+
+    <main>
+      <dashboard-view
+        v-if="currentPage === 'dashboard'"
+        :pesanan-list="pesananList"
+        :produk-list="produkList"
+        :expedisi-list="expedisiList"
+        :sablon-list="sablonList"
+        :stats="dashboardStats"
+        :loading="loadingPesanan"
+        :drive-ready="driveReady"
+        @navigate="navigatePage"
+      ></dashboard-view>
+
+      <pesanan-view
+        v-else-if="currentPage === 'pesanan'"
+        :pesanan-list="pesananList"
+        :produk-list="produkList"
+        :kategori-produk-list="kategoriProdukList"
+        :expedisi-list="expedisiList"
+        :asal-pesanan-list="asalPesananList"
+        :status-shopee-list="statusShopeeList"
+        :stats="pesananStats"
+        :loading="loadingPesanan"
+        :drive-ready="driveReady"
+        :user-role="user.role"
+        :has-more="hasMorePesanan"
+        :default-page-size="defaultPageSize"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+        @go-master="navigatePage('master-data')"
+        @load-more="loadMorePesanan"
+        @request-page-size="onRequestPesananPageSize"
+      ></pesanan-view>
+
+      <operasional-view
+        v-else-if="currentPage === 'operasional'"
+        :pesanan-list="pesananList"
+        :sablon-list="sablonList"
+        :produk-list="produkList"
+        :kategori-produk-list="kategoriProdukList"
+        :asal-pesanan-list="asalPesananList"
+        :status-shopee-list="statusShopeeList"
+        :staff-list="staffList"
+        :stats="pesananStats"
+        :loading="loadingPesanan"
+        :user-role="user.role"
+        :current-user-uid="user.uid"
+        :has-more="hasMorePesanan"
+        :default-page-size="defaultPageSize"
+        :show-completed-in-operasional="showCompletedInOperasional"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+        @go-pesanan="navigatePage('pesanan')"
+        @load-more="loadMorePesanan"
+        @request-page-size="onRequestPesananPageSize"
+      ></operasional-view>
+
+      <sablon-view
+        v-else-if="currentPage === 'sablon'"
+        :sablon-list="sablonList"
+        :pesanan-list="pesananList"
+        :produk-list="produkList"
+        :kategori-produk-list="kategoriProdukList"
+        :ai-config="aiConfig"
+        :stats="sablonStats"
+        :loading="loadingSablon"
+        :drive-ready="driveReady"
+        :user-role="user.role"
+        :current-user-uid="user.uid"
+        :has-more="hasMoreSablon"
+        :default-page-size="defaultPageSize"
+        :has-unsaved-drafts="hasUnsavedSablonDrafts"
+        :ai-queue="sablonAiQueue"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+        @go-pesanan="navigatePage('pesanan')"
+        @load-more="loadMoreSablon"
+        @request-page-size="onRequestSablonPageSize"
+        @open-sablon-form="openCreateSablonPage"
+        @edit-sablon="openEditSablonPage"
+      ></sablon-view>
+
+      <sablon-form-view
+        v-else-if="currentPage === 'sablon-form' && user.role !== 'karyawan'"
+        :form-state="sablonFormState"
+        :ai-queue="sablonAiQueue"
+        :pesanan-list="pesananList"
+        :sablon-list="sablonList"
+        :ai-config="aiConfig"
+        :drive-ready="driveReady"
+        :user-role="user.role"
+        @back="navigatePage('sablon')"
+        @go-pesanan="navigatePage('pesanan')"
+        @notify="addToast"
+        @run-ai-single="runSablonAiSingle"
+        @run-ai-all="runSablonAiAll"
+        @stop-ai-queue="stopSablonAiQueue"
+        @saved="onSablonFormSaved"
+      ></sablon-form-view>
+
+      <borongan-view
+        v-else-if="currentPage === 'borongan'"
+        :pesanan-list="pesananList"
+        :requests-list="boronganRequestsList"
+        :staff-list="staffList"
+        :users-list="usersList"
+        :user="user"
+        :loading="loadingPesanan"
+        :loading-requests="loadingBoronganRequests"
+        :default-page-size="defaultPageSize"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+      ></borongan-view>
+
+      <master-data-view
+        v-else-if="currentPage === 'master-data'"
+        :produk-list="produkList"
+        :kategori-produk-list="kategoriProdukList"
+        :expedisi-list="expedisiList"
+        :asal-pesanan-list="asalPesananList"
+        :status-shopee-list="statusShopeeList"
+        :loading-produk="loadingProduk"
+        :loading-kategori-produk="loadingKategoriProduk"
+        :loading-expedisi="loadingExpedisi"
+        :loading-asal-pesanan="loadingAsalPesanan"
+        :loading-status-shopee="loadingStatusShopee"
+        :default-page-size="defaultPageSize"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+        @refresh-produk="loadMasterProduk"
+        @refresh-kategori-produk="loadMasterKategoriProduk"
+        @refresh-expedisi="loadMasterExpedisi"
+        @refresh-asal-pesanan="loadMasterAsalPesanan"
+        @refresh-status-shopee="loadMasterStatusShopee"
+      ></master-data-view>
+
+      <akun-karyawan-view
+        v-else-if="currentPage === 'akun-karyawan' && user.role === 'superadmin'"
+        :users-list="usersList"
+        :current-user-uid="user.uid"
+        :loading="loadingUsers"
+        :default-page-size="defaultPageSize"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+        @refresh="loadUsers(true)"
+      ></akun-karyawan-view>
+
+      <activity-log-view
+        v-else-if="currentPage === 'log-aktivitas' && user.role === 'superadmin'"
+        :logs-list="logsList"
+        :users-list="usersList"
+        :loading="loadingLogs"
+        :has-more="hasMoreLogs"
+        :loading-more="loadingMoreLogs"
+        :default-page-size="defaultPageSize"
+        @refresh="loadLogs(true)"
+        @load-more="loadLogs(false)"
+      ></activity-log-view>
+
+      <pengaturan-view
+        v-else-if="currentPage === 'pengaturan' && user.role === 'superadmin'"
+        :default-page-size="defaultPageSize"
+        :show-completed-in-operasional="showCompletedInOperasional"
+        :user-profile="user"
+        :ai-config="aiConfig"
+        :drive-config="driveConfig"
+        :theme="theme"
+        @notify="addToast"
+        @toggle-theme="toggleTheme"
+        @profile-updated="onProfileUpdated"
+        @settings-updated="onSettingsUpdated"
+        @ai-config-updated="onAiConfigUpdated"
+        @drive-config-updated="onDriveConfigUpdated"
+      ></pengaturan-view>
+
+      <coming-soon-view
+        v-else
+        :page-key="currentPage"
+        @go-dashboard="navigatePage('dashboard')"
+      ></coming-soon-view>
+    </main>
+  </div>
+</div>
+
+<!-- Komponen Global -->
+<ai-chatbot
+  v-if="user && (user.role === 'superadmin' || user.role === 'admin')"
+  :user="user"
+  :ai-config="aiConfig"
+  :drive-ready="driveReady"
+  :produk-list="produkList"
+  :kategori-produk-list="kategoriProdukList"
+  :expedisi-list="expedisiList"
+  :asal-pesanan-list="asalPesananList"
+  :status-shopee-list="statusShopeeList"
+  :pesanan-list="pesananList"
+  :sablon-list="sablonList"
+  @notify="addToast"
+  @data-mutated="onAiDataMutated"
+  @open-settings="navigatePage('pengaturan')"
+  @ensure-context="ensureAiContextLoaded"
+></ai-chatbot>
+
+<sablon-save-toast-stack
+  v-if="user"
+  :jobs="sablonSaveJobs"
+  @dismiss="dismissSablonSaveJob"
+></sablon-save-toast-stack>
+</template>
+
+<script>
+import LoginView from './components/LoginView.vue';
+import AppSidebar from './components/AppSidebar.vue';
+import AppNavbar from './components/AppNavbar.vue';
+import DashboardView from './components/DashboardView.vue';
+import PesananView from './components/PesananView.vue';
+import OperasionalView from './components/OperasionalView.vue';
+import SablonView from './components/SablonView.vue';
+import SablonFormView from './components/SablonFormView.vue';
+import BoronganView from './components/BoronganView.vue';
+import MasterDataView from './components/MasterDataView.vue';
+import AkunKaryawanView from './components/AkunKaryawanView.vue';
+import ActivityLogView from './components/ActivityLogView.vue';
+import PengaturanView from './components/PengaturanView.vue';
+import AiChatbot from './components/AiChatbot.vue';
+import SablonSaveToastStack from './components/SablonSaveToastStack.vue';
+import ComingSoonView from './components/ComingSoonView.vue';
+import { ZcpFirebase } from './firebase-config.js';
+import { ZcpAlert } from './services/alertService.js';
+import { ZcpActivityLogService } from './services/activityLogService.js';
+import { ZcpUserService } from './services/userService.js';
+import { ZcpSettingsService } from './services/settingsService.js';
+import { ZcpStatsService } from './services/statsService.js';
+import { ZcpMasterService } from './services/masterService.js';
+import { ZcpDriveService } from './services/driveService.js';
+import { ZcpPesananService } from './services/pesananService.js';
+import { ZcpSablonService } from './services/sablonService.js';
+import { ZcpBoronganService } from './services/boronganService.js';
+import { ZcpSablonQueueService } from './services/sablonQueueService.js';
+
+var SUPERADMIN_ONLY_PAGES = ['akun-karyawan', 'log-aktivitas', 'pengaturan'];
+var MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
+var SIDEBAR_COUNTS_TTL_MS = 45 * 1000;
+var VALID_PAGES = [
+  'dashboard',
+  'pesanan',
+  'operasional',
+  'sablon',
+  'sablon-form',
+  'borongan',
+  'master-data',
+  'akun-karyawan',
+  'log-aktivitas',
+  'pengaturan'
+];
+
+function parseHashPage() {
+  try {
+    var raw = String(window.location.hash || '')
+      .replace(/^#\/?/, '')
+      .split('?')[0]
+      .trim()
+      .toLowerCase();
+    if (VALID_PAGES.indexOf(raw) !== -1) {
+      return raw;
+    }
+  } catch (e) {
+    // Abaikan jika hash tidak tersedia
+  }
+  return 'dashboard';
+}
+
+function syncHashUrl(pageKey) {
+  try {
+    var target = '#/' + pageKey;
+    if (window.location.hash !== target) {
+      window.location.hash = target;
+    }
+  } catch (e) {
+    // Abaikan jika hash tidak dapat diubah
+  }
+}
+
+var PAGE_TITLES = {
+  'master-data': { title: 'Master Data', breadcrumb: 'Master Data' },
+  dashboard: { title: 'Dashboard', breadcrumb: 'Dashboard' },
+  pesanan: { title: 'Pesanan', breadcrumb: 'Pesanan' },
+  operasional: { title: 'Operasional', breadcrumb: 'Operasional' },
+  sablon: { title: 'Manajemen Sablon', breadcrumb: 'Manajemen Sablon' },
+  'sablon-form': { title: 'Buat Data Sablon', breadcrumb: 'Manajemen Sablon / Buat Sablon' },
+  borongan: { title: 'Borongan', breadcrumb: 'Borongan' },
+  'akun-karyawan': { title: 'Akun Karyawan', breadcrumb: 'Akun Karyawan' },
+  'log-aktivitas': { title: 'Log Aktivitas', breadcrumb: 'Log Aktivitas' },
+  pengaturan: { title: 'Pengaturan', breadcrumb: 'Pengaturan' }
+};
+
+function detectInitialTheme() {
+  try {
+    var saved = localStorage.getItem('zcp_theme');
+    if (saved === 'dark' || saved === 'light') {
+      return saved;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
+    }
+  } catch (e) {
+    // Abaikan jika storage tidak tersedia
+  }
+  return 'light';
+}
+export default {
+  components: {
+    LoginView: LoginView,
+    AppSidebar: AppSidebar,
+    AppNavbar: AppNavbar,
+    DashboardView: DashboardView,
+    PesananView: PesananView,
+    OperasionalView: OperasionalView,
+    SablonView: SablonView,
+    SablonFormView: SablonFormView,
+    BoronganView: BoronganView,
+    MasterDataView: MasterDataView,
+    AkunKaryawanView: AkunKaryawanView,
+    ActivityLogView: ActivityLogView,
+    PengaturanView: PengaturanView,
+    AiChatbot: AiChatbot,
+    SablonSaveToastStack: SablonSaveToastStack,
+    ComingSoonView: ComingSoonView
+  },
+  data: function () {
+    return {
+      firebaseReady: Boolean(ZcpFirebase && ZcpFirebase.isConfigured()),
+      authLoading: true,
+      user: null,
+      currentPage: 'dashboard',
+      defaultPageSize: 10,
+      showCompletedInOperasional: true,
+      aiConfig: {
+        geminiApiUrl:
+          (ZcpSettingsService && ZcpSettingsService.DEFAULT_GEMINI_URL) ||
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        geminiApiKey: ''
+      },
+      driveConfig: {
+        clientId: '',
+        clientSecret: '',
+        refreshToken: '',
+        accessToken: '',
+        rootFolderId: '',
+        rootFolderName:
+          (ZcpSettingsService && ZcpSettingsService.DEFAULT_DRIVE_ROOT_FOLDER) ||
+          'ZCP_STORE_FILES'
+      },
+      theme: detectInitialTheme(),
+      sidebarOpen: false,
+      produkList: [],
+      kategoriProdukList: [],
+      expedisiList: [],
+      asalPesananList: [],
+      statusShopeeList: [],
+      pesananList: [],
+      sablonList: [],
+      boronganRequestsList: [],
+      usersList: [],
+      logsList: [],
+      loadingProduk: false,
+      loadingKategoriProduk: false,
+      loadingExpedisi: false,
+      loadingAsalPesanan: false,
+      loadingStatusShopee: false,
+      loadingPesanan: false,
+      loadingSablon: false,
+      loadingBoronganRequests: false,
+      loadingUsers: false,
+      loadingLogs: false,
+      loadingMoreLogs: false,
+      usersLoaded: false,
+      logsLoaded: false,
+      lastLogDoc: null,
+      hasMoreLogs: false,
+      pesananLimit: 10,
+      hasMorePesanan: false,
+      pesananQueryOptions: {},
+      sablonLimit: 10,
+      hasMoreSablon: false,
+      sidebarCounts: {
+        pesananCount: 0,
+        activePesananCount: 0,
+        sablonCount: 0,
+        produkCount: 0,
+        kategoriCount: 0,
+        expedisiCount: 0,
+        asalPesananCount: 0,
+        statusShopeeCount: 0,
+        usersCount: 0,
+        boronganBadgeCount: 0
+      },
+      cacheTimestamps: {
+        produk: 0,
+        kategoriProduk: 0,
+        expedisi: 0,
+        asalPesanan: 0,
+        statusShopee: 0,
+        users: 0,
+        sidebarCounts: 0
+      },
+      dashboardStats: {
+        totalPesanan: 0,
+        activePesanan: 0,
+        donePesanan: 0,
+        totalPcs: null,
+        activePcs: null,
+        overduePesanan: null,
+        urgentPesanan: null,
+        unscheduledPesanan: null,
+        totalSablon: 0,
+        activeSablon: 0,
+        doneSablon: 0,
+        produkCount: 0,
+        expedisiCount: 0
+      },
+      pesananStats: {
+        totalPesanan: 0,
+        activePesanan: 0,
+        donePesanan: 0,
+        totalPcs: null,
+        activePcs: null,
+        overduePesanan: null,
+        urgentPesanan: null,
+        unscheduledPesanan: null
+      },
+      sablonStats: {
+        totalSablon: 0,
+        activeSablon: 0,
+        doneSablon: 0
+      },
+      unsubAuth: null,
+      unsubSettings: null,
+      unsubPesanan: null,
+      unsubSablon: null,
+      unsubBoronganRequests: null,
+      sablonFormState: ZcpSablonQueueService.formState,
+      sablonAiQueue: ZcpSablonQueueService.aiQueue,
+      sablonSaveJobs: ZcpSablonQueueService.saveJobs
+    };
+  },
+  computed: {
+    driveReady: function () {
+      var c = this.driveConfig || {};
+      return Boolean((c.clientId && c.clientSecret && c.refreshToken) || c.accessToken);
+    },
+    activePageMeta: function () {
+      if (this.currentPage === 'sablon-form' && this.sablonFormState.mode === 'edit') {
+        return { title: 'Edit Data Sablon', breadcrumb: 'Manajemen Sablon / Edit Sablon' };
+      }
+      return PAGE_TITLES[this.currentPage] || PAGE_TITLES['master-data'];
+    },
+    hasUnsavedSablonDrafts: function () {
+      return Boolean(
+        ZcpSablonQueueService && ZcpSablonQueueService.hasUnsavedCreateDrafts()
+      );
+    },
+    activePesananCount: function () {
+      return this.pesananList.filter(function (o) {
+        return !o.statusSelesai;
+      }).length;
+    },
+    activeSablonCount: function () {
+      return this.sablonList.filter(function (s) {
+        return !s.statusSelesai;
+      }).length;
+    },
+    staffList: function () {
+      return this.usersList.filter(function (u) {
+        return u.active !== false && (u.role === 'admin' || u.role === 'karyawan');
+      });
+    },
+    pendingBoronganCount: function () {
+      var uid = this.user && this.user.uid;
+      var isSuper = this.user && this.user.role === 'superadmin';
+      if (!uid) return 0;
+      return this.boronganRequestsList.filter(function (r) {
+        if (r.status !== 'pending') return false;
+        if (isSuper) return true;
+        return Array.isArray(r.involvedUids) && r.involvedUids.indexOf(uid) !== -1;
+      }).length;
+    }
+  },
+  watch: {
+    theme: {
+      immediate: true,
+      handler: function (val) {
+        document.documentElement.dataset.theme = val;
+        try {
+          localStorage.setItem('zcp_theme', val);
+        } catch (e) {
+          // Abaikan jika storage diblokir
+        }
+      }
+    }
+  },
+  mounted: function () {
+    window.addEventListener('hashchange', this.onHashChange);
+    this.initAuthListener();
+  },
+  beforeUnmount: function () {
+    window.removeEventListener('hashchange', this.onHashChange);
+    this.cleanupMasterSubscriptions();
+    if (typeof this.unsubAuth === 'function') {
+      this.unsubAuth();
+      this.unsubAuth = null;
+    }
+  },
+  methods: {
+    onHashChange: function () {
+      if (!this.user) return;
+      var nextPage = parseHashPage();
+      if (nextPage !== this.currentPage) {
+        this.navigatePage(nextPage, { fromHash: true });
+      }
+    },
+    toggleTheme: function () {
+      this.theme = this.theme === 'dark' ? 'light' : 'dark';
+    },
+    addToast: function (payload) {
+      if (ZcpAlert && typeof ZcpAlert.toast === 'function') {
+        ZcpAlert.toast(payload);
+      }
+    },
+    openConfirm: function (options) {
+      if (ZcpAlert && typeof ZcpAlert.confirm === 'function') {
+        ZcpAlert.confirm(options);
+      }
+    },
+    navigatePage: function (pageKey, opts) {
+      var targetPage = VALID_PAGES.indexOf(pageKey) !== -1 ? pageKey : 'dashboard';
+      if (
+        SUPERADMIN_ONLY_PAGES.indexOf(targetPage) !== -1 &&
+        (!this.user || this.user.role !== 'superadmin')
+      ) {
+        this.addToast({
+          type: 'error',
+          message: 'Menu ini hanya dapat diakses oleh Superadmin.'
+        });
+        targetPage = 'dashboard';
+      }
+      if (targetPage === 'sablon-form' && this.user && this.user.role === 'karyawan') {
+        this.addToast({
+          type: 'error',
+          message: 'Karyawan tidak memiliki akses untuk membuat atau mengedit data sablon.'
+        });
+        targetPage = 'sablon';
+      }
+
+      this.currentPage = targetPage;
+      if (!opts || !opts.skipHashSync) {
+        syncHashUrl(targetPage);
+      }
+
+      if (this.user) {
+        this.loadPageData(targetPage);
+      }
+    },
+    onProfileUpdated: function (newName) {
+      if (this.user) {
+        this.user.nama = newName;
+        if (ZcpActivityLogService) {
+          ZcpActivityLogService.setCurrentActor(this.user);
+        }
+      }
+    },
+    onSettingsUpdated: function (payload) {
+      if (payload && typeof payload === 'object') {
+        if (payload.defaultPageSize !== undefined) {
+          this.defaultPageSize = payload.defaultPageSize;
+        }
+        if (payload.showCompletedInOperasional !== undefined) {
+          this.showCompletedInOperasional = payload.showCompletedInOperasional !== false;
+        }
+      } else if (payload !== undefined) {
+        this.defaultPageSize = payload;
+      }
+    },
+    onAiConfigUpdated: function (cfg) {
+      var defaultUrl =
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_GEMINI_URL) ||
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      this.aiConfig = {
+        geminiApiUrl: (cfg && cfg.geminiApiUrl) || defaultUrl,
+        geminiApiKey: (cfg && cfg.geminiApiKey) || ''
+      };
+    },
+    onDriveConfigUpdated: function (cfg) {
+      var defaultRoot =
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_DRIVE_ROOT_FOLDER) ||
+        'ZCP_STORE_FILES';
+      var nextCfg = {
+        clientId: (cfg && cfg.clientId) || '',
+        clientSecret: (cfg && cfg.clientSecret) || '',
+        refreshToken: (cfg && cfg.refreshToken) || '',
+        accessToken: (cfg && cfg.accessToken) || '',
+        rootFolderId: (cfg && cfg.rootFolderId) || '',
+        rootFolderName: (cfg && cfg.rootFolderName) || defaultRoot
+      };
+      this.driveConfig = nextCfg;
+      if (ZcpDriveService && typeof ZcpDriveService.setConfig === 'function') {
+        ZcpDriveService.setConfig(nextCfg);
+      }
+    },
+    onAiDataMutated: function (info) {
+      if (info && info.touchedMaster) {
+        this.loadMasterProduk(true);
+        this.loadMasterKategoriProduk(true);
+        this.loadMasterExpedisi(true);
+        this.loadMasterAsalPesanan(true);
+        this.loadMasterStatusShopee(true);
+      }
+      this.refreshSidebarCounts(true);
+    },
+    openCreateSablonPage: function () {
+      if (this.user && this.user.role === 'karyawan') return;
+      if (this.sablonFormState.mode === 'edit' && !this.sablonAiQueue.running) {
+        ZcpSablonQueueService.resetToCreate();
+      }
+      this.navigatePage('sablon-form');
+    },
+    openEditSablonPage: function (sablon) {
+      if ((this.user && this.user.role === 'karyawan') || !sablon) return;
+      if (
+        ZcpSablonQueueService &&
+        typeof ZcpSablonQueueService.isSablonIdInSaveQueue === 'function' &&
+        ZcpSablonQueueService.isSablonIdInSaveQueue(sablon.id)
+      ) {
+        if (ZcpAlert) {
+          ZcpAlert.warning(
+            'Data sablon ini sedang dalam proses simpan di latar belakang. Tunggu hingga selesai sebelum mengedit lagi.'
+          );
+        }
+        return;
+      }
+      if (this.sablonAiQueue.running) {
+        if (ZcpAlert) {
+          ZcpAlert.warning(
+            'Tunggu atau hentikan antrian Isi Sisi Otomatis terlebih dahulu sebelum mengedit data sablon.'
+          );
+        }
+        return;
+      }
+      var pMap = {};
+      for (var i = 0; i < this.pesananList.length; i++) {
+        pMap[this.pesananList[i].id] = this.pesananList[i];
+      }
+      ZcpSablonQueueService.loadForEdit(sablon, pMap);
+      this.navigatePage('sablon-form');
+    },
+    openSablonFormFromNavbar: function () {
+      this.navigatePage('sablon-form');
+    },
+    dismissSablonAiQueue: function () {
+      if (ZcpSablonQueueService) {
+        ZcpSablonQueueService.dismissNavbarStatus();
+      }
+    },
+    dismissSablonSaveJob: function (jobId) {
+      if (ZcpSablonQueueService) {
+        ZcpSablonQueueService.dismissSaveJob(jobId);
+      }
+    },
+    runSablonAiSingle: function (draftLocalId) {
+      var self = this;
+      ZcpSablonQueueService.runAiQueue([draftLocalId], {
+        queueMode: 'single',
+        getAiConfig: function () {
+          return self.aiConfig;
+        },
+        getDriveReady: function () {
+          return self.driveReady;
+        },
+        getPesananList: function () {
+          return self.pesananList;
+        },
+        getSablonList: function () {
+          return self.sablonList;
+        },
+        notify: function (payload) {
+          self.addToast(payload);
+        }
+      });
+    },
+    runSablonAiAll: function () {
+      var self = this;
+      var ids = this.sablonFormState.drafts
+        .filter(function (d) {
+          return ZcpSablonQueueService.draftHasSablonFiles(d);
+        })
+        .map(function (d) {
+          return d.localId;
+        });
+      ZcpSablonQueueService.runAiQueue(ids, {
+        queueMode: 'all',
+        getAiConfig: function () {
+          return self.aiConfig;
+        },
+        getDriveReady: function () {
+          return self.driveReady;
+        },
+        getPesananList: function () {
+          return self.pesananList;
+        },
+        getSablonList: function () {
+          return self.sablonList;
+        },
+        notify: function (payload) {
+          self.addToast(payload);
+        }
+      });
+    },
+    stopSablonAiQueue: function () {
+      ZcpSablonQueueService.stopAiQueue();
+    },
+    onSablonFormSaved: function () {
+      this.navigatePage('sablon');
+    },
+    initAuthListener: function () {
+      if (!this.firebaseReady) {
+        this.authLoading = false;
+        return;
+      }
+      var auth = ZcpFirebase.getAuth();
+      var self = this;
+      this.unsubAuth = auth.onAuthStateChanged(
+        async function (authUser) {
+          if (!authUser) {
+            self.user = null;
+            if (ZcpActivityLogService) {
+              ZcpActivityLogService.setCurrentActor(null);
+            }
+            self.cleanupMasterSubscriptions();
+            self.authLoading = false;
+            return;
+          }
+
+          try {
+            var profile = await ZcpUserService.getUserProfile(authUser);
+            if (profile && profile.active === false) {
+              await auth.signOut();
+              self.user = null;
+              self.cleanupMasterSubscriptions();
+              self.authLoading = false;
+              self.addToast({
+                type: 'error',
+                message: 'Akun Anda telah dinonaktifkan oleh Superadmin.'
+              });
+              return;
+            }
+
+            self.user = profile;
+            if (ZcpActivityLogService) {
+              ZcpActivityLogService.setCurrentActor(profile);
+            }
+
+            var initialPage = parseHashPage();
+            if (
+              profile.role !== 'superadmin' &&
+              SUPERADMIN_ONLY_PAGES.indexOf(initialPage) !== -1
+            ) {
+              initialPage = 'dashboard';
+            }
+            if (profile.role === 'karyawan' && initialPage === 'sablon-form') {
+              initialPage = 'sablon';
+            }
+            self.currentPage = initialPage;
+            syncHashUrl(initialPage);
+
+            self.authLoading = false;
+            await self.startBaseSubscriptions(profile.role);
+            self.loadPageData(self.currentPage);
+          } catch (err) {
+            self.authLoading = false;
+            self.addToast({
+              type: 'error',
+              message: (err && err.message) || 'Gagal memuat profil pengguna.'
+            });
+          }
+        },
+        function (err) {
+          self.authLoading = false;
+          self.addToast({
+            type: 'error',
+            message: (err && err.message) || 'Gagal memeriksa status login.'
+          });
+        }
+      );
+    },
+    startBaseSubscriptions: async function (role) {
+      this.cleanupPageDataSubscriptions();
+      if (typeof this.unsubSettings === 'function') {
+        this.unsubSettings();
+        this.unsubSettings = null;
+      }
+      var self = this;
+
+      if (
+        ZcpSettingsService &&
+        typeof ZcpSettingsService.subscribeSettings === 'function'
+      ) {
+        await new Promise(function (resolve) {
+          var resolved = false;
+          self.unsubSettings = ZcpSettingsService.subscribeSettings(
+            function (cfg) {
+              var prevShowCompleted = self.showCompletedInOperasional;
+              self.defaultPageSize = cfg.defaultPageSize;
+              self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
+              if (resolved && self.currentPage === 'operasional' && prevShowCompleted !== self.showCompletedInOperasional) {
+                self.loadPageData('operasional');
+              }
+              if (!resolved) {
+                resolved = true;
+                resolve();
+              }
+            },
+            function () {
+              if (!resolved) {
+                resolved = true;
+                resolve();
+              }
+            }
+          );
+        });
+      }
+
+      if (role === 'superadmin' || role === 'admin') {
+        this.loadConfigs(role);
+      }
+    },
+    loadConfigs: function () {
+      var self = this;
+      ZcpSettingsService.fetchAiConfig()
+        .then(function (aiCfg) {
+          self.aiConfig = aiCfg;
+        })
+        .catch(function () {
+          // Abaikan jika aturan AI config belum terbit atau belum diisi
+        });
+
+      ZcpSettingsService.fetchDriveConfig()
+        .then(function (driveCfg) {
+          self.onDriveConfigUpdated(driveCfg);
+        })
+        .catch(function () {
+          // Abaikan jika aturan Drive config belum terbit atau belum diisi
+        });
+    },
+    refreshSidebarCounts: async function (force) {
+      if (!this.user || !ZcpStatsService) return;
+      if (
+        force === false &&
+        this.cacheTimestamps.sidebarCounts > 0 &&
+        Date.now() - this.cacheTimestamps.sidebarCounts < SIDEBAR_COUNTS_TTL_MS
+      ) {
+        return;
+      }
+      try {
+        this.sidebarCounts = await ZcpStatsService.fetchSidebarCounts(this.user);
+        this.cacheTimestamps.sidebarCounts = Date.now();
+      } catch (e) {
+        // Abaikan jika gagal hitung agregasi
+      }
+    },
+    refreshDashboardStats: async function () {
+      if (!this.user || !ZcpStatsService) return;
+      try {
+        this.dashboardStats = await ZcpStatsService.fetchDashboardStats(this.user);
+      } catch (e) {
+        // Abaikan jika gagal hitung agregasi dashboard
+      }
+    },
+    refreshPesananStats: async function () {
+      if (!this.user || !ZcpStatsService) return;
+      try {
+        this.pesananStats = await ZcpStatsService.fetchPesananStats();
+      } catch (e) {
+        // Abaikan jika gagal hitung agregasi pesanan
+      }
+    },
+    refreshSablonStats: async function () {
+      if (!this.user || !ZcpStatsService) return;
+      try {
+        this.sablonStats = await ZcpStatsService.fetchSablonStats();
+      } catch (e) {
+        // Abaikan jika gagal hitung agregasi sablon
+      }
+    },
+    loadRecentPesananForDashboard: async function (limitCount) {
+      this.loadingPesanan = true;
+      try {
+        this.pesananList = await ZcpPesananService.fetchRecentPesanan(limitCount || 6);
+        this.hasMorePesanan = false;
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat pesanan terbaru: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingPesanan = false;
+      }
+    },
+    getInitialServerLimit: function () {
+      if (this.defaultPageSize === 'all') return 500;
+      var n = Number(this.defaultPageSize);
+      return n > 0 ? n : 10;
+    },
+    loadPageData: function (pageKey) {
+      if (!this.user) return;
+      this.cleanupPageDataSubscriptions();
+      this.refreshSidebarCounts(false);
+
+      var initialLimit = this.getInitialServerLimit();
+
+      if (pageKey === 'dashboard') {
+        this.refreshDashboardStats();
+        this.loadRecentPesananForDashboard(6);
+        return;
+      }
+
+      if (pageKey === 'pesanan') {
+        this.pesananLimit = initialLimit;
+        this.refreshPesananStats();
+        this.subscribePesananList({});
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
+        this.loadMasterExpedisi(false);
+        this.loadMasterAsalPesanan(false);
+        this.loadMasterStatusShopee(false);
+        return;
+      }
+
+      if (pageKey === 'operasional') {
+        this.pesananLimit = initialLimit;
+        this.refreshPesananStats();
+        this.subscribePesananList(
+          this.showCompletedInOperasional ? {} : { statusSelesai: false }
+        );
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
+        this.loadMasterAsalPesanan(false);
+        this.loadMasterStatusShopee(false);
+        this.loadUsers(false);
+        return;
+      }
+
+      if (pageKey === 'sablon') {
+        this.sablonLimit = initialLimit;
+        this.refreshSablonStats();
+        this.subscribeSablonList();
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
+        return;
+      }
+
+      if (pageKey === 'sablon-form') {
+        this.pesananLimit = 300;
+        this.sablonLimit = 300;
+        this.subscribePesananList({ statusSelesai: false });
+        this.subscribeSablonList();
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
+        return;
+      }
+
+      if (pageKey === 'borongan') {
+        this.pesananLimit = 300;
+        this.subscribePesananList({ statusSelesai: true });
+        this.subscribeBoronganRequestsList();
+        this.loadUsers(false);
+        return;
+      }
+
+      if (pageKey === 'master-data') {
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
+        this.loadMasterExpedisi(false);
+        this.loadMasterAsalPesanan(false);
+        this.loadMasterStatusShopee(false);
+        return;
+      }
+
+      if (pageKey === 'akun-karyawan') {
+        this.loadUsers(true);
+        return;
+      }
+
+      if (pageKey === 'log-aktivitas') {
+        this.loadUsers(false);
+        this.loadLogs(true);
+        return;
+      }
+
+      if (pageKey === 'pengaturan') {
+        this.loadConfigs(this.user.role);
+      }
+    },
+    ensureAiContextLoaded: function () {
+      if (!this.user) return;
+      this.loadMasterProduk(false);
+      this.loadMasterKategoriProduk(false);
+      this.loadMasterExpedisi(false);
+      this.loadMasterAsalPesanan(false);
+      this.loadMasterStatusShopee(false);
+      if (!this.unsubPesanan) {
+        this.pesananLimit = 80;
+        this.subscribePesananList({});
+      }
+      if (!this.unsubSablon) {
+        this.sablonLimit = 60;
+        this.subscribeSablonList();
+      }
+    },
+    isCacheValid: function (cacheKey, hasData) {
+      if (!hasData) return false;
+      var ts = this.cacheTimestamps && this.cacheTimestamps[cacheKey];
+      return Boolean(ts && Date.now() - ts < MASTER_CACHE_TTL_MS);
+    },
+    loadMasterProduk: async function (force) {
+      if (force === false && this.isCacheValid('produk', this.produkList.length > 0)) return;
+      this.loadingProduk = true;
+      try {
+        this.produkList = await ZcpMasterService.fetchProduk();
+        this.cacheTimestamps.produk = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat Master Produk: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingProduk = false;
+      }
+    },
+    loadMasterKategoriProduk: async function (force) {
+      if (
+        force === false &&
+        this.isCacheValid('kategoriProduk', this.kategoriProdukList.length > 0)
+      ) {
+        return;
+      }
+      this.loadingKategoriProduk = true;
+      try {
+        this.kategoriProdukList = await ZcpMasterService.fetchKategoriProduk();
+        this.cacheTimestamps.kategoriProduk = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message:
+            'Gagal memuat Master Kategori Produk: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingKategoriProduk = false;
+      }
+    },
+    loadMasterExpedisi: async function (force) {
+      if (force === false && this.isCacheValid('expedisi', this.expedisiList.length > 0)) return;
+      this.loadingExpedisi = true;
+      try {
+        this.expedisiList = await ZcpMasterService.fetchExpedisi();
+        this.cacheTimestamps.expedisi = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat Master Expedisi: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingExpedisi = false;
+      }
+    },
+    loadMasterAsalPesanan: async function (force) {
+      if (force === false && this.isCacheValid('asalPesanan', this.asalPesananList.length > 0)) {
+        return;
+      }
+      this.loadingAsalPesanan = true;
+      try {
+        this.asalPesananList = await ZcpMasterService.fetchAsalPesanan();
+        this.cacheTimestamps.asalPesanan = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message:
+            'Gagal memuat Master Asal Pesanan: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingAsalPesanan = false;
+      }
+    },
+    loadMasterStatusShopee: async function (force) {
+      if (
+        force === false &&
+        this.isCacheValid('statusShopee', this.statusShopeeList.length > 0)
+      ) {
+        return;
+      }
+      this.loadingStatusShopee = true;
+      try {
+        this.statusShopeeList = await ZcpMasterService.fetchStatusShopee();
+        this.cacheTimestamps.statusShopee = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message:
+            'Gagal memuat Master Status Pesanan Shopee: ' +
+            ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingStatusShopee = false;
+      }
+    },
+    subscribeBoronganRequestsList: function () {
+      if (typeof this.unsubBoronganRequests === 'function') {
+        this.unsubBoronganRequests();
+        this.unsubBoronganRequests = null;
+      }
+      if (!this.user || !ZcpBoronganService) return;
+      var self = this;
+      this.loadingBoronganRequests = true;
+      this.unsubBoronganRequests = ZcpBoronganService.subscribeRequests(
+        this.user,
+        function (list) {
+          self.boronganRequestsList = list;
+          self.loadingBoronganRequests = false;
+        },
+        function () {
+          self.loadingBoronganRequests = false;
+        }
+      );
+    },
+    subscribePesananList: function (options) {
+      if (typeof this.unsubPesanan === 'function') {
+        this.unsubPesanan();
+        this.unsubPesanan = null;
+      }
+      if (options !== undefined) {
+        this.pesananQueryOptions = options || {};
+      }
+      var self = this;
+      var initialSnapshotDone = false;
+      this.loadingPesanan = true;
+      this.unsubPesanan = ZcpPesananService.subscribePesanan(
+        function (list, hasMore) {
+          self.pesananList = list;
+          self.hasMorePesanan = Boolean(hasMore);
+          self.loadingPesanan = false;
+          if (!initialSnapshotDone) {
+            initialSnapshotDone = true;
+            return;
+          }
+          self.refreshSidebarCounts(true);
+          if (self.currentPage === 'pesanan' || self.currentPage === 'operasional') {
+            self.refreshPesananStats();
+          }
+        },
+        function (err) {
+          self.loadingPesanan = false;
+          self.addToast({
+            type: 'error',
+            message: 'Gagal memuat Pesanan: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        },
+        this.pesananLimit,
+        this.pesananQueryOptions
+      );
+    },
+    subscribeSablonList: function () {
+      if (typeof this.unsubSablon === 'function') {
+        this.unsubSablon();
+        this.unsubSablon = null;
+      }
+      var self = this;
+      var initialSnapshotDone = false;
+      this.loadingSablon = true;
+      this.unsubSablon = ZcpSablonService.subscribeSablon(
+        function (list, hasMore) {
+          self.sablonList = list;
+          self.hasMoreSablon = Boolean(hasMore);
+          self.loadingSablon = false;
+          if (!initialSnapshotDone) {
+            initialSnapshotDone = true;
+            return;
+          }
+          self.refreshSidebarCounts(true);
+          if (self.currentPage === 'sablon') {
+            self.refreshSablonStats();
+          }
+        },
+        function (err) {
+          self.loadingSablon = false;
+          self.addToast({
+            type: 'error',
+            message: 'Gagal memuat Manajemen Sablon: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        },
+        this.sablonLimit
+      );
+    },
+    onRequestPesananPageSize: function (nextSize) {
+      var needed = nextSize === 'all' ? 500 : Number(nextSize) || 10;
+      if (needed > this.pesananLimit) {
+        this.pesananLimit = needed;
+        this.subscribePesananList();
+      }
+    },
+    onRequestSablonPageSize: function (nextSize) {
+      var needed = nextSize === 'all' ? 500 : Number(nextSize) || 10;
+      if (needed > this.sablonLimit) {
+        this.sablonLimit = needed;
+        this.subscribeSablonList();
+      }
+    },
+    loadMorePesanan: function () {
+      this.pesananLimit += 50;
+      this.subscribePesananList();
+    },
+    loadMoreSablon: function () {
+      this.sablonLimit += 50;
+      this.subscribeSablonList();
+    },
+    loadUsers: async function (force) {
+      if (!this.user) return;
+      if (force === false && this.isCacheValid('users', this.usersLoaded)) return;
+      if (this.loadingUsers && !force) return;
+      this.loadingUsers = true;
+      try {
+        this.usersList = await ZcpUserService.fetchUsers();
+        this.usersLoaded = true;
+        this.cacheTimestamps.users = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat Akun Karyawan: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingUsers = false;
+      }
+    },
+    loadLogs: async function (reset) {
+      if (!this.user || this.user.role !== 'superadmin') return;
+      var isReset = reset !== false;
+      if (isReset) {
+        this.loadingLogs = true;
+        this.lastLogDoc = null;
+      } else {
+        if (!this.hasMoreLogs || this.loadingMoreLogs) return;
+        this.loadingMoreLogs = true;
+      }
+
+      try {
+        var res = await ZcpActivityLogService.fetchLogs({
+          limitCount: 100,
+          startAfterDoc: isReset ? null : this.lastLogDoc
+        });
+        if (isReset) {
+          this.logsList = res.items;
+          this.logsLoaded = true;
+        } else {
+          this.logsList = this.logsList.concat(res.items);
+        }
+        this.lastLogDoc = res.lastDoc;
+        this.hasMoreLogs = Boolean(res.hasMore);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat Log Aktivitas: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingLogs = false;
+        this.loadingMoreLogs = false;
+      }
+    },
+    cleanupPageDataSubscriptions: function () {
+      if (typeof this.unsubPesanan === 'function') {
+        this.unsubPesanan();
+        this.unsubPesanan = null;
+      }
+      if (typeof this.unsubSablon === 'function') {
+        this.unsubSablon();
+        this.unsubSablon = null;
+      }
+      if (typeof this.unsubBoronganRequests === 'function') {
+        this.unsubBoronganRequests();
+        this.unsubBoronganRequests = null;
+      }
+      this.pesananList = [];
+      this.sablonList = [];
+      this.boronganRequestsList = [];
+      this.logsList = [];
+      this.logsLoaded = false;
+      this.lastLogDoc = null;
+      this.hasMoreLogs = false;
+      this.hasMorePesanan = false;
+      this.hasMoreSablon = false;
+      this.pesananQueryOptions = {};
+      this.loadingPesanan = false;
+      this.loadingSablon = false;
+      this.loadingBoronganRequests = false;
+      this.loadingLogs = false;
+      this.loadingMoreLogs = false;
+    },
+    cleanupMasterSubscriptions: function () {
+      if (typeof this.unsubSettings === 'function') {
+        this.unsubSettings();
+        this.unsubSettings = null;
+      }
+      this.cleanupPageDataSubscriptions();
+      this.produkList = [];
+      this.kategoriProdukList = [];
+      this.expedisiList = [];
+      this.asalPesananList = [];
+      this.statusShopeeList = [];
+      this.usersList = [];
+      this.usersLoaded = false;
+      this.loadingProduk = false;
+      this.loadingKategoriProduk = false;
+      this.loadingExpedisi = false;
+      this.loadingAsalPesanan = false;
+      this.loadingStatusShopee = false;
+      this.loadingUsers = false;
+      this.cacheTimestamps = {
+        produk: 0,
+        kategoriProduk: 0,
+        expedisi: 0,
+        asalPesanan: 0,
+        statusShopee: 0,
+        users: 0,
+        sidebarCounts: 0
+      };
+      if (ZcpSablonQueueService) {
+        ZcpSablonQueueService.cleanupOnLogout();
+      }
+      this.pesananLimit = 10;
+      this.sablonLimit = 10;
+      this.defaultPageSize = 10;
+      this.showCompletedInOperasional = true;
+      this.aiConfig = {
+        geminiApiUrl:
+          (ZcpSettingsService && ZcpSettingsService.DEFAULT_GEMINI_URL) ||
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        geminiApiKey: ''
+      };
+      this.driveConfig = {
+        clientId: '',
+        clientSecret: '',
+        refreshToken: '',
+        accessToken: '',
+        rootFolderId: '',
+        rootFolderName:
+          (ZcpSettingsService && ZcpSettingsService.DEFAULT_DRIVE_ROOT_FOLDER) ||
+          'ZCP_STORE_FILES'
+      };
+      if (ZcpDriveService && typeof ZcpDriveService.setConfig === 'function') {
+        ZcpDriveService.setConfig(null);
+      }
+    },
+    requestLogout: function () {
+      var self = this;
+      this.openConfirm({
+        title: 'Keluar dari Aplikasi',
+        message: 'Apakah Anda yakin ingin keluar dari sesi admin ZCP STORE?',
+        confirmText: 'Keluar',
+        variant: 'primary',
+        onConfirm: async function () {
+          var auth = ZcpFirebase && ZcpFirebase.getAuth();
+          if (auth) {
+            await auth.signOut();
+          }
+          self.sidebarOpen = false;
+          self.addToast({
+            type: 'info',
+            message: 'Anda telah keluar dari aplikasi.'
+          });
+        }
+      });
+    }
+  }
+};
+</script>
