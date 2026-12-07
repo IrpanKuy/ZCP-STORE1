@@ -524,10 +524,36 @@ function mapPesananDoc(doc) {
     updatedAt: data.updatedAt || null
   };
 }
+
+function getTimestampMs(ts) {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  if (ts instanceof Date) return ts.getTime();
+  var num = Number(ts);
+  return isNaN(num) ? 0 : num;
+}
+
+function sortOrdersByCreatedAt(list, direction) {
+  var dir = direction === 'oldest' ? 'oldest' : 'newest';
+  return (Array.isArray(list) ? list : []).slice().sort(function (a, b) {
+    var diff = getTimestampMs(a && a.createdAt) - getTimestampMs(b && b.createdAt);
+    return dir === 'oldest' ? diff : -diff;
+  });
+}
+
+function sortOrdersNewestFirst(list) {
+  return sortOrdersByCreatedAt(list, 'newest');
+}
+
 export const ZcpPesananService = {
   formatDate: formatDate,
   formatDateString: formatDateString,
   formatFileSize: formatFileSize,
+  getTimestampMs: getTimestampMs,
+  sortOrdersByCreatedAt: sortOrdersByCreatedAt,
+  sortOrdersNewestFirst: sortOrdersNewestFirst,
   getDaysUntilDeadline: getDaysUntilDeadline,
   getDeadlineStatus: getDeadlineStatus,
   normalizeKontribusiList: normalizeKontribusiList,
@@ -825,7 +851,7 @@ export const ZcpPesananService = {
     }
     if (orderMeta && orderMeta.statusSelesai) {
       throw new Error(
-        'Kontribusi pesanan yang sudah selesai hanya dapat diubah melalui Pengajuan Perubahan di menu Borongan.'
+        'Kontribusi pesanan yang sudah selesai hanya dapat diubah melalui Pengajuan Perubahan di menu Gaji.'
       );
     }
 

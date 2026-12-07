@@ -131,6 +131,45 @@
       <span>Status Pesanan Shopee</span>
       <span class="tab-count">{{ statusShopeeList.length }}</span>
     </button>
+
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'group-sablon'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'group-sablon' }"
+      @click="activeTab = 'group-sablon'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">workspaces</span>
+      <span>Group Sablon</span>
+      <span class="tab-count">{{ groupSablonList.length }}</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'helper'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'helper' }"
+      @click="activeTab = 'helper'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">support_agent</span>
+      <span>Master Helper</span>
+      <span class="tab-count">{{ helperList.length }}</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'tugas-helper'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'tugas-helper' }"
+      @click="activeTab = 'tugas-helper'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">assignment</span>
+      <span>Master Tugas Helper</span>
+      <span class="tab-count">{{ tugasHelperList.length }}</span>
+    </button>
   </div>
 
   <master-produk-panel
@@ -175,7 +214,7 @@
   ></master-asal-pesanan-panel>
 
   <master-status-shopee-panel
-    v-else
+    v-else-if="activeTab === 'status-shopee'"
     :status-shopee-list="statusShopeeList"
     :loading="loadingStatusShopee"
     :default-page-size="defaultPageSize"
@@ -183,6 +222,37 @@
     @request-confirm="$emit('request-confirm', $event)"
     @changed="$emit('refresh-status-shopee')"
   ></master-status-shopee-panel>
+
+  <master-group-sablon-panel
+    v-else-if="activeTab === 'group-sablon'"
+    :group-sablon-list="groupSablonList"
+    :pesanan-list="pesananList"
+    :loading="loadingGroupSablon"
+    :default-page-size="defaultPageSize"
+    @notify="$emit('notify', $event)"
+    @request-confirm="$emit('request-confirm', $event)"
+    @changed="$emit('refresh-group-sablon')"
+  ></master-group-sablon-panel>
+
+  <master-helper-panel
+    v-else-if="activeTab === 'helper'"
+    :helper-list="helperList"
+    :loading="loadingHelper"
+    :default-page-size="defaultPageSize"
+    @notify="$emit('notify', $event)"
+    @request-confirm="$emit('request-confirm', $event)"
+    @changed="$emit('refresh-helper')"
+  ></master-helper-panel>
+
+  <master-tugas-helper-panel
+    v-else
+    :tugas-helper-list="tugasHelperList"
+    :loading="loadingTugasHelper"
+    :default-page-size="defaultPageSize"
+    @notify="$emit('notify', $event)"
+    @request-confirm="$emit('request-confirm', $event)"
+    @changed="$emit('refresh-tugas-helper')"
+  ></master-tugas-helper-panel>
 </div>
 </template>
 
@@ -192,6 +262,9 @@ import MasterKategoriProdukPanel from './MasterKategoriProdukPanel.vue';
 import MasterExpedisiPanel from './MasterExpedisiPanel.vue';
 import MasterAsalPesananPanel from './MasterAsalPesananPanel.vue';
 import MasterStatusShopeePanel from './MasterStatusShopeePanel.vue';
+import MasterGroupSablonPanel from './MasterGroupSablonPanel.vue';
+import MasterHelperPanel from './MasterHelperPanel.vue';
+import MasterTugasHelperPanel from './MasterTugasHelperPanel.vue';
 import { ZcpMasterService } from '../services/masterService.js';
 
 export default {
@@ -201,7 +274,10 @@ export default {
     MasterKategoriProdukPanel: MasterKategoriProdukPanel,
     MasterExpedisiPanel: MasterExpedisiPanel,
     MasterAsalPesananPanel: MasterAsalPesananPanel,
-    MasterStatusShopeePanel: MasterStatusShopeePanel
+    MasterStatusShopeePanel: MasterStatusShopeePanel,
+    MasterGroupSablonPanel: MasterGroupSablonPanel,
+    MasterHelperPanel: MasterHelperPanel,
+    MasterTugasHelperPanel: MasterTugasHelperPanel
   },
   props: {
     produkList: {
@@ -234,11 +310,38 @@ export default {
         return [];
       }
     },
+    groupSablonList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    pesananList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    helperList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    tugasHelperList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
     loadingProduk: { type: Boolean, default: false },
     loadingKategoriProduk: { type: Boolean, default: false },
     loadingExpedisi: { type: Boolean, default: false },
     loadingAsalPesanan: { type: Boolean, default: false },
     loadingStatusShopee: { type: Boolean, default: false },
+    loadingGroupSablon: { type: Boolean, default: false },
+    loadingHelper: { type: Boolean, default: false },
+    loadingTugasHelper: { type: Boolean, default: false },
     defaultPageSize: {
       type: [Number, String],
       default: 10
@@ -251,7 +354,10 @@ export default {
     'refresh-kategori-produk',
     'refresh-expedisi',
     'refresh-asal-pesanan',
-    'refresh-status-shopee'
+    'refresh-status-shopee',
+    'refresh-group-sablon',
+    'refresh-helper',
+    'refresh-tugas-helper'
   ],
   data: function () {
     return {

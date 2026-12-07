@@ -45,6 +45,7 @@ function makeSablonDraft() {
     localId: ++draftSeq,
     namaSablon: '',
     jumlahPerulangan: 1,
+    hanyaCatatSablon: false,
     catatan: '',
     existingFiles: [],
     removedFileIds: [],
@@ -216,6 +217,7 @@ function loadForEdit(sablon, pesananMap) {
   var draft = makeSablonDraft();
   draft.namaSablon = sablon.namaSablon || '';
   draft.jumlahPerulangan = Number(sablon.jumlahPerulangan) || 1;
+  draft.hanyaCatatSablon = Boolean(sablon.hanyaCatatSablon) || blocks.length === 0;
   draft.catatan = sablon.catatan || '';
   draft.existingFiles = Array.isArray(sablon.fileSablon)
     ? sablon.fileSablon.map(function (f) {
@@ -1080,6 +1082,7 @@ async function processSaveQueue() {
 
           var sablonPayload = {
             namaSablon: item.namaSablon,
+            hanyaCatatSablon: Boolean(item.hanyaCatatSablon),
             pesananItems: item.pesananItems,
             jumlahPerulangan: item.jumlahPerulangan,
             fileSablon: mergedFiles,

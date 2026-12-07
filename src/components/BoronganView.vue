@@ -1,47 +1,14 @@
 <template>
 <div>
-  <!-- 4 KPI Borongan (mengikuti filter waktu) -->
+  <!-- 4 KPI Gaji (mengikuti filter waktu) -->
   <div class="kpi-grid kpi-grid-4">
     <div class="kpi-card">
       <div class="kpi-top">
         <div>
-          <div class="kpi-label">Pesanan Borongan</div>
-          <div class="kpi-value">{{ timeFilteredBoronganOrders.length }}</div>
-        </div>
-        <div class="kpi-icon-box">
-          <span class="material-symbols-rounded">receipt_long</span>
-        </div>
-      </div>
-      <div class="kpi-divider"></div>
-      <div class="kpi-footer">
-        {{ activeTimeRange.label }}
-      </div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="kpi-top">
-        <div>
-          <div class="kpi-label">{{ isSuperadmin ? 'Total Sisi Diselesaikan' : 'Total Sisi Saya' }}</div>
-          <div class="kpi-value">
-            {{ kpiTotalSisiCount.toLocaleString('id-ID') }}
-            <span style="font-size: 14px; font-weight: 600;">sisi</span>
+          <div class="kpi-label">{{ isSuperadmin ? 'Total Pengeluaran Gaji' : 'Total Gaji Saya' }}</div>
+          <div class="kpi-value" style="font-size: 21px;">
+            {{ formatRupiah(isSuperadmin ? grandTotalPengeluaranGaji : kpiTotalGajiAmount) }}
           </div>
-        </div>
-        <div class="kpi-icon-box">
-          <span class="material-symbols-rounded">layers</span>
-        </div>
-      </div>
-      <div class="kpi-divider"></div>
-      <div class="kpi-footer">
-        Total {{ myTotalPcsCount.toLocaleString('id-ID') }} pcs (&Sigma; qty &times; jumlah sisi)
-      </div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="kpi-top">
-        <div>
-          <div class="kpi-label">{{ isSuperadmin ? 'Total Gaji Borongan' : 'Gaji Borongan Saya' }}</div>
-          <div class="kpi-value" style="font-size: 22px;">{{ formatRupiah(kpiTotalGajiAmount) }}</div>
         </div>
         <div class="kpi-icon-box">
           <span class="material-symbols-rounded">account_balance_wallet</span>
@@ -49,23 +16,89 @@
       </div>
       <div class="kpi-divider"></div>
       <div class="kpi-footer">
-        Total Sisi &times; Tarif / Sisi ({{ activeTimeRange.label }})
+        <template v-if="isSuperadmin">
+          Karyawan: {{ formatRupiah(kpiTotalGajiAmount) }} &bull; Helper: {{ formatRupiah(totalHelperPayout) }}
+        </template>
+        <template v-else>
+          Pokok: {{ formatRupiah(kpiTotalGajiPokok) }} + {{ isPerjamUser ? 'Perjam' : 'Borongan' }}: {{ formatRupiah(isPerjamUser ? kpiTotalPerJamAmount : kpiTotalBoronganAmount) }}
+        </template>
       </div>
     </div>
 
     <div class="kpi-card">
       <div class="kpi-top">
         <div>
-          <div class="kpi-label">Pengajuan Perubahan Pending</div>
-          <div class="kpi-value">{{ pendingRequestsCount }}</div>
+          <div class="kpi-label">{{ isSuperadmin ? 'Total Gaji Pokok' : 'Gaji Pokok Saya' }}</div>
+          <div class="kpi-value" style="font-size: 21px;">{{ formatRupiah(kpiTotalGajiPokok) }}</div>
         </div>
         <div class="kpi-icon-box">
-          <span class="material-symbols-rounded">pending_actions</span>
+          <span class="material-symbols-rounded">fact_check</span>
         </div>
       </div>
       <div class="kpi-divider"></div>
       <div class="kpi-footer">
-        Menunggu persetujuan penyelesai pesanan / Superadmin
+        <template v-if="isSuperadmin">
+          Berdasarkan absensi harian / mingguan ({{ activeTimeRange.label }})
+        </template>
+        <template v-else-if="myStatsRow">
+          {{ myStatsRow.baseSalary.presentUnits }}/{{ myStatsRow.baseSalary.totalUnits }}
+          {{ myStatsRow.tipeGajiPokok === 'mingguan' ? 'minggu' : 'hari' }} masuk
+        </template>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div>
+          <div class="kpi-label">
+            {{
+              isSuperadmin
+                ? 'Borongan &amp; Perjam'
+                : (isPerjamUser ? 'Gaji Perjam Saya' : 'Gaji Borongan Saya')
+            }}
+          </div>
+          <div class="kpi-value" style="font-size: 21px;">
+            {{
+              formatRupiah(
+                isSuperadmin
+                  ? (kpiTotalBoronganAmount + kpiTotalPerJamAmount)
+                  : (isPerjamUser ? kpiTotalPerJamAmount : kpiTotalBoronganAmount)
+              )
+            }}
+          </div>
+        </div>
+        <div class="kpi-icon-box">
+          <span class="material-symbols-rounded">{{ isPerjamUser ? 'schedule' : 'layers' }}</span>
+        </div>
+      </div>
+      <div class="kpi-divider"></div>
+      <div class="kpi-footer">
+        <template v-if="isSuperadmin">
+          {{ kpiTotalSisiCount.toLocaleString('id-ID') }} sisi &bull; {{ kpiTotalJamCount }} jam kerja
+        </template>
+        <template v-else-if="isPerjamUser">
+          Total {{ kpiTotalJamCount }} jam kerja ({{ activeTimeRange.label }})
+        </template>
+        <template v-else>
+          {{ kpiTotalSisiCount.toLocaleString('id-ID') }} sisi ({{ myTotalPcsCount.toLocaleString('id-ID') }} pcs)
+        </template>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-top">
+        <div>
+          <div class="kpi-label">Bayaran Helper</div>
+          <div class="kpi-value" style="font-size: 21px;">{{ formatRupiah(totalHelperPayout) }}</div>
+        </div>
+        <div class="kpi-icon-box">
+          <span class="material-symbols-rounded">support_agent</span>
+        </div>
+      </div>
+      <div class="kpi-divider"></div>
+      <div class="kpi-footer">
+        {{ timeFilteredHelperLogs.length }} tugas helper
+        <span v-if="pendingRequestsCount > 0"> &bull; {{ pendingRequestsCount }} pengajuan pending</span>
       </div>
     </div>
   </div>
@@ -279,9 +312,23 @@
     </div>
   </div>
 
-  <!-- Tabs Borongan -->
-  <div class="tabs-bar" role="tablist" aria-label="Menu Borongan">
+  <!-- Tabs Menu Gaji -->
+  <div class="tabs-bar" role="tablist" aria-label="Menu Gaji">
     <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'gaji'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'gaji' }"
+      @click="activeTab = 'gaji'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">account_balance_wallet</span>
+      <span>Rekap Gaji</span>
+      <span class="tab-count">{{ employeeStatsList.length }}</span>
+    </button>
+
+    <button
+      v-if="isSuperadmin || !isPerjamUser"
       type="button"
       role="tab"
       :aria-selected="activeTab === 'borongan'"
@@ -295,19 +342,34 @@
     </button>
 
     <button
+      v-if="isSuperadmin || isPerjamUser"
       type="button"
       role="tab"
-      :aria-selected="activeTab === 'gaji'"
+      :aria-selected="activeTab === 'jam-kerja'"
       class="tab-btn"
-      :class="{ active: activeTab === 'gaji' }"
-      @click="activeTab = 'gaji'"
+      :class="{ active: activeTab === 'jam-kerja' }"
+      @click="activeTab = 'jam-kerja'"
     >
-      <span class="material-symbols-rounded" style="font-size: 19px;">account_balance_wallet</span>
-      <span>Gaji Borongan</span>
-      <span class="tab-count">{{ employeeStatsList.length }}</span>
+      <span class="material-symbols-rounded" style="font-size: 19px;">schedule</span>
+      <span>{{ isSuperadmin ? 'Gaji Perjam' : 'Catat Jam' }}</span>
+      <span class="tab-count">{{ jamKerjaTabCount }}</span>
     </button>
 
     <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'helper'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'helper' }"
+      @click="activeTab = 'helper'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">support_agent</span>
+      <span>Tugas Helper</span>
+      <span class="tab-count">{{ timeFilteredHelperLogs.length }}</span>
+    </button>
+
+    <button
+      v-if="isSuperadmin || !isPerjamUser || pendingRequestsCount > 0"
       type="button"
       role="tab"
       :aria-selected="activeTab === 'pengajuan'"
@@ -316,7 +378,7 @@
       @click="activeTab = 'pengajuan'"
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">rule</span>
-      <span>Daftar Pengajuan Perubahan</span>
+      <span>Pengajuan Perubahan</span>
       <span class="tab-count">{{ pendingRequestsCount || visibleRequests.length }}</span>
     </button>
   </div>
@@ -545,171 +607,287 @@
     ></table-pagination>
   </div>
 
-  <!-- TAB 2: GAJI BORONGAN -->
-  <div v-else-if="activeTab === 'gaji'" class="card">
-    <div class="panel-toolbar">
-      <div class="panel-heading">
-        <h2>Gaji Borongan Karyawan</h2>
+  <!-- TAB 2: REKAP GAJI (POKOK + BORONGAN/PERJAM + HELPER) -->
+  <div v-else-if="activeTab === 'gaji'">
+    <div class="card">
+      <div class="panel-toolbar">
+        <div class="panel-heading">
+          <h2>Rekap Gaji Karyawan</h2>
+          <p>
+            Periode: <strong>{{ activeTimeRange.label }}</strong> &bull;
+            Total = Gaji Pokok (Harian/Mingguan sesuai Absensi) + Gaji Borongan / Perjam.
+          </p>
+        </div>
+
+        <div class="panel-actions">
+          <button type="button" class="btn btn-secondary btn-sm" @click="$emit('go-absensi')">
+            <span class="material-symbols-rounded" style="font-size: 17px;">fact_check</span>
+            <span>Lihat Absensi</span>
+          </button>
+
+          <template v-if="isSuperadmin">
+            <label class="gaji-filter-check">
+              <input v-model="gajiOnlyActiveWork" type="checkbox" />
+              <span>Hanya ada gaji (&gt; 0)</span>
+            </label>
+
+            <div class="search-box">
+              <span class="material-symbols-rounded input-icon">search</span>
+              <input
+                v-model="gajiSearch"
+                type="text"
+                class="form-control"
+                placeholder="Cari nama karyawan..."
+                aria-label="Cari gaji karyawan"
+              />
+              <button
+                v-if="gajiSearch"
+                type="button"
+                class="input-action-btn"
+                aria-label="Hapus pencarian"
+                @click="gajiSearch = ''"
+              >
+                <span class="material-symbols-rounded" style="font-size: 18px;">close</span>
+              </button>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div
+        v-if="!loading && hasMissingTarif"
+        class="alert alert-warning"
+        style="margin: 14px 20px 0;"
+        role="status"
+      >
+        <span class="material-symbols-rounded">info</span>
+        <div>
+          Sebagian karyawan masih memiliki tarif borongan / perjam <strong>Rp 0</strong>.
+          {{
+            isSuperadmin
+              ? 'Atur tipe gaji, tarif, dan gaji pokok pada menu Akun Karyawan.'
+              : 'Hubungi Superadmin untuk mengatur tarif gaji akun Anda.'
+          }}
+        </div>
+      </div>
+
+      <div v-if="loading" class="empty-state">
+        <div class="spinner spinner-lg" style="margin-bottom: 12px;"></div>
+        <p>Menghitung rekap gaji...</p>
+      </div>
+
+      <div v-else-if="!filteredGajiRows.length" class="empty-state">
+        <div class="empty-state-icon">
+          <span class="material-symbols-rounded">account_balance_wallet</span>
+        </div>
+        <h3>Tidak ada data gaji</h3>
         <p>
-          Periode: <strong>{{ activeTimeRange.label }}</strong> &bull; Rumus: Total Sisi Dikerjakan &times; Tarif Borongan per Sisi.
+          {{
+            (gajiSearch || gajiOnlyActiveWork)
+              ? 'Tidak ada karyawan yang cocok dengan filter pencarian saat ini.'
+              : 'Belum ada data karyawan aktif.'
+          }}
         </p>
       </div>
 
-      <div class="panel-actions" v-if="isSuperadmin">
-        <label class="gaji-filter-check">
-          <input v-model="gajiOnlyActiveWork" type="checkbox" />
-          <span>Hanya yang ada sisi (&gt; 0)</span>
-        </label>
+      <div v-else class="table-container">
+        <table class="data-table responsive-table">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th>Karyawan &amp; Skema</th>
+              <th>Absensi &amp; Gaji Pokok</th>
+              <th>Borongan / Perjam</th>
+              <th>Total Gaji</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, index) in paginatedGajiRows" :key="row.uid">
+              <td class="col-no" data-label="No">
+                {{ (gajiPageSize === 'all' ? 0 : (gajiPage - 1) * Number(gajiPageSize)) + index + 1 }}
+              </td>
+              <td data-label="Karyawan & Skema">
+                <div class="item-title-cell">
+                  <span class="item-mini-icon">
+                    <span class="material-symbols-rounded" style="font-size: 18px;">person</span>
+                  </span>
+                  <div>
+                    <div style="font-weight: 700;">{{ row.nama }}</div>
+                    <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 3px;">
+                      <span class="role-badge" :class="row.role">{{ row.role }}</span>
+                      <span class="status-badge" :class="row.tipeGaji === 'perjam' ? 'warn' : 'active'">
+                        {{ row.tipeGaji === 'perjam' ? 'Perjam' : 'Borongan' }}
+                      </span>
+                      <span class="badge-count">
+                        Pokok {{ row.tipeGajiPokok === 'mingguan' ? 'Mingguan' : 'Harian' }}
+                      </span>
+                      <span v-if="!row.active" class="status-badge danger">Nonaktif</span>
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td data-label="Absensi & Gaji Pokok">
+                <div>
+                  <strong>{{ formatRupiah(row.gajiPokokAmount) }}</strong>
+                </div>
+                <div class="form-hint" style="margin-top: 2px;">
+                  {{ row.baseSalary.presentUnits }}/{{ row.baseSalary.totalUnits }}
+                  {{ row.tipeGajiPokok === 'mingguan' ? 'minggu' : 'hari' }} masuk
+                  &times; {{ formatRupiah(row.gajiPokok) }}
+                  <span v-if="row.baseSalary.absentUnits > 0" style="color: var(--accent-danger);">
+                    ({{ row.baseSalary.absentUnits }} absen)
+                  </span>
+                </div>
+              </td>
+              <td data-label="Borongan / Perjam">
+                <template v-if="row.tipeGaji === 'perjam'">
+                  <div>
+                    <strong>{{ formatRupiah(row.gajiPerJamAmount) }}</strong>
+                  </div>
+                  <div class="form-hint" style="margin-top: 2px;">
+                    {{ row.totalJam }} jam &times; {{ formatRupiah(row.tarifPerJam) }}/jam
+                  </div>
+                </template>
+                <template v-else>
+                  <div>
+                    <strong>{{ formatRupiah(row.gajiBoronganAmount) }}</strong>
+                  </div>
+                  <div class="form-hint" style="margin-top: 2px;">
+                    {{ row.totalSisi.toLocaleString('id-ID') }} sisi ({{ row.totalQty.toLocaleString('id-ID') }} pcs)
+                    &times; {{ formatRupiah(row.boronganPerSisi) }}/sisi
+                  </div>
+                </template>
+              </td>
+              <td data-label="Total Gaji">
+                <span class="gaji-amount" :class="{ 'is-zero': row.totalGaji <= 0 }">
+                  {{ formatRupiah(row.totalGaji) }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="gaji-total-row">
+              <td colspan="2" style="font-weight: 700;">
+                Total Gaji Karyawan ({{ activeTimeRange.label }})
+              </td>
+              <td data-label="Total Pokok">
+                <strong>{{ formatRupiah(gajiGrandTotals.totalGajiPokok) }}</strong>
+              </td>
+              <td data-label="Total Borongan/Perjam">
+                <strong>{{ formatRupiah(gajiGrandTotals.totalBorongan + gajiGrandTotals.totalPerJam) }}</strong>
+              </td>
+              <td data-label="Total Gaji">
+                <span class="gaji-amount">{{ formatRupiah(gajiGrandTotals.totalGaji) }}</span>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
 
-        <div class="search-box">
-          <span class="material-symbols-rounded input-icon">search</span>
-          <input
-            v-model="gajiSearch"
-            type="text"
-            class="form-control"
-            placeholder="Cari nama karyawan..."
-            aria-label="Cari gaji karyawan"
-          />
-          <button
-            v-if="gajiSearch"
-            type="button"
-            class="input-action-btn"
-            aria-label="Hapus pencarian"
-            @click="gajiSearch = ''"
-          >
-            <span class="material-symbols-rounded" style="font-size: 18px;">close</span>
+      <table-pagination
+        v-if="!loading && filteredGajiRows.length"
+        :total-items="filteredGajiRows.length"
+        :current-page="gajiPage"
+        :page-size="gajiPageSize"
+        @update:current-page="gajiPage = $event"
+        @update:page-size="gajiPageSize = $event"
+      ></table-pagination>
+    </div>
+
+    <!-- Rekap Bayaran Helper & Grand Total (Khusus Superadmin) -->
+    <div v-if="isSuperadmin" class="card" style="margin-top: 16px;">
+      <div class="panel-toolbar">
+        <div class="panel-heading">
+          <h2>Rekap Bayaran Helper &amp; Total Gaji Keseluruhan</h2>
+          <p>
+            Bayaran tugas helper pada periode <strong>{{ activeTimeRange.label }}</strong> otomatis ditambahkan ke total pengeluaran gaji.
+          </p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn btn-secondary btn-sm" @click="activeTab = 'helper'">
+            <span class="material-symbols-rounded" style="font-size: 16px;">support_agent</span>
+            <span>Lihat Tugas Helper ({{ timeFilteredHelperLogs.length }})</span>
           </button>
         </div>
       </div>
-    </div>
 
-    <div
-      v-if="!loading && hasMissingTarif"
-      class="alert alert-warning"
-      style="margin: 14px 20px 0;"
-      role="status"
-    >
-      <span class="material-symbols-rounded">info</span>
-      <div>
-        Sebagian karyawan masih memiliki tarif borongan <strong>Rp 0 / sisi</strong>.
-        {{
-          isSuperadmin
-            ? 'Atur nominal Borongan per Sisi pada menu Akun Karyawan agar total gaji terhitung.'
-            : 'Hubungi Superadmin untuk mengatur tarif Borongan per Sisi akun Anda.'
-        }}
+      <div v-if="helperStatsList.length" class="table-container" style="margin-bottom: 16px;">
+        <table class="data-table responsive-table">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th>Nama Helper</th>
+              <th>Jumlah Tugas</th>
+              <th>Total Bayaran</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(h, hIdx) in helperStatsList" :key="h.key">
+              <td class="col-no" data-label="No">{{ hIdx + 1 }}</td>
+              <td data-label="Nama Helper"><strong>{{ h.namaHelper }}</strong></td>
+              <td data-label="Jumlah Tugas">
+                <span class="badge-count">{{ h.taskCount }} tugas</span>
+              </td>
+              <td data-label="Total Bayaran">
+                <span class="gaji-amount">{{ formatRupiah(h.totalBayaran) }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="form-hint" style="margin-bottom: 14px;">
+        Belum ada catatan tugas helper pada periode {{ activeTimeRange.label }}.
+      </div>
+
+      <div class="gaji-grand-summary">
+        <div class="gaji-grand-item">
+          <span class="form-hint">Total Gaji Karyawan</span>
+          <strong>{{ formatRupiah(kpiTotalGajiAmount) }}</strong>
+        </div>
+        <div class="gaji-grand-plus">+</div>
+        <div class="gaji-grand-item">
+          <span class="form-hint">Total Bayaran Helper</span>
+          <strong>{{ formatRupiah(totalHelperPayout) }}</strong>
+        </div>
+        <div class="gaji-grand-eq">=</div>
+        <div class="gaji-grand-item is-total">
+          <span class="form-hint">Grand Total Gaji</span>
+          <strong class="gaji-amount">{{ formatRupiah(grandTotalPengeluaranGaji) }}</strong>
+        </div>
       </div>
     </div>
-
-    <div v-if="loading" class="empty-state">
-      <div class="spinner spinner-lg" style="margin-bottom: 12px;"></div>
-      <p>Menghitung gaji borongan...</p>
-    </div>
-
-    <div v-else-if="!filteredGajiRows.length" class="empty-state">
-      <div class="empty-state-icon">
-        <span class="material-symbols-rounded">account_balance_wallet</span>
-      </div>
-      <h3>Tidak ada data gaji borongan</h3>
-      <p>
-        {{
-          (gajiSearch || gajiOnlyActiveWork || timeFilterMode !== 'all')
-            ? 'Tidak ada karyawan yang cocok dengan filter waktu atau pencarian saat ini.'
-            : 'Belum ada data karyawan atau pesanan borongan yang selesai.'
-        }}
-      </p>
-    </div>
-
-    <div v-else class="table-container">
-      <table class="data-table responsive-table">
-        <thead>
-          <tr>
-            <th class="col-no">No</th>
-            <th>Karyawan</th>
-            <th>Pesanan</th>
-            <th>Total Qty</th>
-            <th>Total Sisi</th>
-            <th>Borongan / Sisi</th>
-            <th>Total Gaji Borongan</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(row, index) in paginatedGajiRows" :key="row.uid">
-            <td class="col-no" data-label="No">
-              {{ (gajiPageSize === 'all' ? 0 : (gajiPage - 1) * Number(gajiPageSize)) + index + 1 }}
-            </td>
-            <td data-label="Karyawan">
-              <div class="item-title-cell">
-                <span class="item-mini-icon">
-                  <span class="material-symbols-rounded" style="font-size: 18px;">person</span>
-                </span>
-                <div>
-                  <div style="font-weight: 700;">{{ row.nama }}</div>
-                  <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
-                    <span class="role-badge" :class="row.role">{{ row.role }}</span>
-                    <span v-if="!row.active" class="status-badge danger">Nonaktif</span>
-                  </div>
-                </div>
-              </div>
-            </td>
-            <td data-label="Pesanan">
-              <span>{{ row.orderCount }} pesanan</span>
-            </td>
-            <td data-label="Total Qty">
-              <span class="badge-count">{{ row.totalQty.toLocaleString('id-ID') }} pcs</span>
-            </td>
-            <td data-label="Total Sisi">
-              <span class="gaji-sisi-badge">
-                {{ row.totalSisi.toLocaleString('id-ID') }} sisi
-              </span>
-            </td>
-            <td data-label="Borongan / Sisi">
-              <span v-if="row.boronganPerSisi > 0">
-                <strong>{{ formatRupiah(row.boronganPerSisi) }}</strong>
-                <span class="form-hint"> / sisi</span>
-              </span>
-              <span v-else class="form-hint">Rp 0 / sisi</span>
-            </td>
-            <td data-label="Total Gaji Borongan">
-              <span class="gaji-amount" :class="{ 'is-zero': row.totalGaji <= 0 }">
-                {{ formatRupiah(row.totalGaji) }}
-              </span>
-              <div v-if="row.totalSisi > 0 && row.boronganPerSisi > 0" class="form-hint" style="margin-top: 2px;">
-                {{ row.totalSisi.toLocaleString('id-ID') }} sisi &times; {{ formatRupiah(row.boronganPerSisi) }}
-              </div>
-            </td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr class="gaji-total-row">
-            <td colspan="3" style="font-weight: 700;">
-              Total ({{ activeTimeRange.label }})
-            </td>
-            <td data-label="Total Qty">
-              <strong>{{ gajiGrandTotals.totalQty.toLocaleString('id-ID') }} pcs</strong>
-            </td>
-            <td data-label="Total Sisi">
-              <span class="gaji-sisi-badge">
-                {{ gajiGrandTotals.totalSisi.toLocaleString('id-ID') }} sisi
-              </span>
-            </td>
-            <td></td>
-            <td data-label="Total Gaji Borongan">
-              <span class="gaji-amount">{{ formatRupiah(gajiGrandTotals.totalGaji) }}</span>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-
-    <table-pagination
-      v-if="!loading && filteredGajiRows.length"
-      :total-items="filteredGajiRows.length"
-      :current-page="gajiPage"
-      :page-size="gajiPageSize"
-      @update:current-page="gajiPage = $event"
-      @update:page-size="gajiPageSize = $event"
-    ></table-pagination>
   </div>
+
+  <!-- TAB 3: CATAT JAM / GAJI PERJAM -->
+  <gaji-jam-kerja-tab
+    v-else-if="activeTab === 'jam-kerja'"
+    :user="user"
+    :current-user-profile="effectiveCurrentUser"
+    :users-list="usersList"
+    :staff-list="staffList"
+    :jam-kerja-list="jamKerjaList"
+    :absensi-list="absensiList"
+    :active-time-range="activeTimeRange"
+    :loading="loadingJamKerja"
+    :default-page-size="defaultPageSize"
+    @notify="$emit('notify', $event)"
+    @request-confirm="$emit('request-confirm', $event)"
+  ></gaji-jam-kerja-tab>
+
+  <!-- TAB 4: TUGAS HELPER (SEMUA ROLE) -->
+  <gaji-helper-tab
+    v-else-if="activeTab === 'helper'"
+    :user="user"
+    :helper-list="helperList"
+    :tugas-helper-list="tugasHelperList"
+    :helper-task-logs="helperTaskLogs"
+    :active-time-range="activeTimeRange"
+    :loading="loadingHelperTasks"
+    :default-page-size="defaultPageSize"
+    @notify="$emit('notify', $event)"
+    @request-confirm="$emit('request-confirm', $event)"
+    @go-master="$emit('go-master')"
+  ></gaji-helper-tab>
 
   <!-- TAB 3: DAFTAR PENGAJUAN PERUBAHAN KONTRIBUSI -->
   <div v-else-if="activeTab === 'pengajuan'" class="card">
@@ -1107,6 +1285,9 @@
 import { ZcpAlert } from '../services/alertService.js';
 import { ZcpPesananService } from '../services/pesananService.js';
 import { ZcpBoronganService } from '../services/boronganService.js';
+import { ZcpAttendanceService } from '../services/attendanceService.js';
+import GajiJamKerjaTab from './GajiJamKerjaTab.vue';
+import GajiHelperTab from './GajiHelperTab.vue';
 
 var MONTH_NAMES_ID = [
   'Januari',
@@ -1233,6 +1414,10 @@ function formatShortDate(date) {
 
 export default {
   name: 'BoronganView',
+  components: {
+    GajiJamKerjaTab: GajiJamKerjaTab,
+    GajiHelperTab: GajiHelperTab
+  },
   props: {
     pesananList: {
       type: Array,
@@ -1266,17 +1451,50 @@ export default {
     },
     loading: { type: Boolean, default: false },
     loadingRequests: { type: Boolean, default: false },
+    absensiList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    jamKerjaList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    helperList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    tugasHelperList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    helperTaskLogs: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    loadingAbsensi: { type: Boolean, default: false },
+    loadingJamKerja: { type: Boolean, default: false },
+    loadingHelperTasks: { type: Boolean, default: false },
     defaultPageSize: {
       type: [Number, String],
       default: 10
     }
   },
-  emits: ['notify', 'request-confirm'],
+  emits: ['notify', 'request-confirm', 'go-master', 'go-absensi'],
   data: function () {
     var now = new Date();
     return {
-      activeTab: 'borongan',
-      timeFilterMode: 'all',
+      activeTab: 'gaji',
+      timeFilterMode: 'week',
       filterDay: toYmd(now),
       filterWeek: toIsoWeekString(now),
       filterMonth: toYm(now),
@@ -1363,6 +1581,15 @@ export default {
     },
     currentUid: function () {
       return (this.user && this.user.uid) || '';
+    },
+    effectiveCurrentUser: function () {
+      return this.usersByUidMap[this.currentUid] || this.user || {};
+    },
+    isPerjamUser: function () {
+      return this.effectiveCurrentUser.tipeGaji === 'perjam';
+    },
+    attendanceMap: function () {
+      return ZcpAttendanceService.buildAttendanceMap(this.absensiList);
     },
     usersByUidMap: function () {
       var map = {};
@@ -1563,21 +1790,53 @@ export default {
       var isSuper = this.isSuperadmin;
       var myUid = this.currentUid;
       var usersMap = this.usersByUidMap;
+      var aMap = this.attendanceMap;
+      var range = this.activeTimeRange;
+      var startYmd = range && range.start ? ZcpAttendanceService.toYmd(range.start) : '';
+      var endYmd = range && range.end ? ZcpAttendanceService.toYmd(range.end) : '';
       var statsByUid = {};
 
       function ensureEntry(uid, fallbackName, fallbackRole) {
         if (!statsByUid[uid]) {
-          var userObj = usersMap[uid] || null;
+          var userObj = usersMap[uid] || {
+            uid: uid,
+            nama: fallbackName || 'Karyawan',
+            role: fallbackRole || 'karyawan',
+            active: true,
+            tipeGaji: 'borongan',
+            boronganPerSisi: 0,
+            tarifPerJam: 0,
+            tipeGajiPokok: 'harian',
+            gajiPokok: 0
+          };
+          var tipeGaji = userObj.tipeGaji === 'perjam' ? 'perjam' : 'borongan';
+          var tipeGajiPokok = userObj.tipeGajiPokok === 'mingguan' ? 'mingguan' : 'harian';
+          var gajiPokok = Math.max(0, Math.round(Number(userObj.gajiPokok) || 0));
+          var baseSalary = ZcpAttendanceService.computeBaseSalaryForRange(
+            userObj,
+            range ? range.start : null,
+            range ? range.end : null,
+            aMap
+          );
           statsByUid[uid] = {
             uid: uid,
-            nama: (userObj && userObj.nama) || fallbackName || 'Karyawan',
-            role: (userObj && userObj.role) || fallbackRole || 'karyawan',
-            active: userObj ? userObj.active !== false : true,
-            boronganPerSisi: Math.max(0, Math.round(Number(userObj && userObj.boronganPerSisi) || 0)),
+            nama: userObj.nama || fallbackName || 'Karyawan',
+            role: userObj.role || fallbackRole || 'karyawan',
+            active: userObj.active !== false,
+            tipeGaji: tipeGaji,
+            boronganPerSisi: Math.max(0, Math.round(Number(userObj.boronganPerSisi) || 0)),
+            tarifPerJam: Math.max(0, Math.round(Number(userObj.tarifPerJam) || 0)),
+            tipeGajiPokok: tipeGajiPokok,
+            gajiPokok: gajiPokok,
+            baseSalary: baseSalary,
+            gajiPokokAmount: baseSalary.amount,
             orderIds: {},
             orderCount: 0,
             totalQty: 0,
             totalSisi: 0,
+            totalJam: 0,
+            gajiBoronganAmount: 0,
+            gajiPerJamAmount: 0,
             totalGaji: 0
           };
         }
@@ -1600,26 +1859,51 @@ export default {
         });
       });
 
+      (this.jamKerjaList || []).forEach(function (rec) {
+        if (!rec || !rec.uid || !rec.tanggal) return;
+        if (!isSuper && rec.uid !== myUid) return;
+        if (startYmd && rec.tanggal < startYmd) return;
+        if (endYmd && rec.tanggal > endYmd) return;
+        var userObj = usersMap[rec.uid] || null;
+        if (ZcpAttendanceService.isAbsentOnDate(rec.uid, rec.tanggal, userObj, aMap)) return;
+        var entry = ensureEntry(rec.uid, rec.nama, 'karyawan');
+        entry.totalJam = Math.round((entry.totalJam + (Number(rec.jam) || 0)) * 100) / 100;
+      });
+
       if (isSuper) {
         (this.staffList || []).forEach(function (u) {
           var uid = u && (u.uid || u.id);
           if (uid) ensureEntry(uid, u.nama, u.role);
         });
       } else if (myUid) {
-        ensureEntry(myUid, this.user && this.user.nama, this.user && this.user.role);
+        var cur = this.effectiveCurrentUser;
+        ensureEntry(myUid, cur.nama, cur.role);
       }
 
       return Object.keys(statsByUid)
         .map(function (uid) {
           var item = statsByUid[uid];
-          item.totalGaji = item.totalSisi * item.boronganPerSisi;
+          item.gajiBoronganAmount =
+            item.tipeGaji === 'borongan' ? item.totalSisi * item.boronganPerSisi : 0;
+          item.gajiPerJamAmount =
+            item.tipeGaji === 'perjam' ? Math.round(item.totalJam * item.tarifPerJam) : 0;
+          item.totalGaji =
+            item.gajiPokokAmount + item.gajiBoronganAmount + item.gajiPerJamAmount;
           return item;
         })
         .sort(function (a, b) {
-          if (b.totalSisi !== a.totalSisi) return b.totalSisi - a.totalSisi;
           if (b.totalGaji !== a.totalGaji) return b.totalGaji - a.totalGaji;
+          if (b.totalSisi !== a.totalSisi) return b.totalSisi - a.totalSisi;
           return (a.nama || '').localeCompare(b.nama || '');
         });
+    },
+    myStatsRow: function () {
+      var uid = this.currentUid;
+      return (
+        this.employeeStatsList.find(function (r) {
+          return r.uid === uid;
+        }) || null
+      );
     },
     employeeSisiSummaryCards: function () {
       var isSuper = this.isSuperadmin;
@@ -1632,11 +1916,14 @@ export default {
       var q = this.gajiSearch.trim().toLowerCase();
       var onlyWork = this.isSuperadmin && this.gajiOnlyActiveWork;
       return this.employeeStatsList.filter(function (row) {
-        if (onlyWork && row.totalSisi <= 0) return false;
+        if (onlyWork && row.totalGaji <= 0 && row.totalSisi <= 0 && row.totalJam <= 0) {
+          return false;
+        }
         if (!q) return true;
         return (
           (row.nama || '').toLowerCase().indexOf(q) !== -1 ||
-          (row.role || '').toLowerCase().indexOf(q) !== -1
+          (row.role || '').toLowerCase().indexOf(q) !== -1 ||
+          (row.tipeGaji || '').toLowerCase().indexOf(q) !== -1
         );
       });
     },
@@ -1651,14 +1938,29 @@ export default {
         function (acc, row) {
           acc.totalQty += row.totalQty;
           acc.totalSisi += row.totalSisi;
+          acc.totalJam = Math.round((acc.totalJam + row.totalJam) * 100) / 100;
+          acc.totalGajiPokok += row.gajiPokokAmount;
+          acc.totalBorongan += row.gajiBoronganAmount;
+          acc.totalPerJam += row.gajiPerJamAmount;
           acc.totalGaji += row.totalGaji;
           return acc;
         },
-        { totalQty: 0, totalSisi: 0, totalGaji: 0 }
+        {
+          totalQty: 0,
+          totalSisi: 0,
+          totalJam: 0,
+          totalGajiPokok: 0,
+          totalBorongan: 0,
+          totalPerJam: 0,
+          totalGaji: 0
+        }
       );
     },
     hasMissingTarif: function () {
       return this.filteredGajiRows.some(function (row) {
+        if (row.tipeGaji === 'perjam') {
+          return row.totalJam > 0 && row.tarifPerJam <= 0;
+        }
         return row.totalSisi > 0 && row.boronganPerSisi <= 0;
       });
     },
@@ -1680,10 +1982,86 @@ export default {
         return sum + row.totalSisi;
       }, 0);
     },
+    kpiTotalJamCount: function () {
+      var sum = this.employeeStatsList.reduce(function (acc, row) {
+        return acc + row.totalJam;
+      }, 0);
+      return Math.round(sum * 100) / 100;
+    },
+    kpiTotalGajiPokok: function () {
+      return this.employeeStatsList.reduce(function (sum, row) {
+        return sum + row.gajiPokokAmount;
+      }, 0);
+    },
+    kpiTotalBoronganAmount: function () {
+      return this.employeeStatsList.reduce(function (sum, row) {
+        return sum + row.gajiBoronganAmount;
+      }, 0);
+    },
+    kpiTotalPerJamAmount: function () {
+      return this.employeeStatsList.reduce(function (sum, row) {
+        return sum + row.gajiPerJamAmount;
+      }, 0);
+    },
     kpiTotalGajiAmount: function () {
       return this.employeeStatsList.reduce(function (sum, row) {
         return sum + row.totalGaji;
       }, 0);
+    },
+    jamKerjaTabCount: function () {
+      if (this.isSuperadmin) {
+        return (this.staffList || []).filter(function (u) {
+          return u && u.tipeGaji === 'perjam';
+        }).length;
+      }
+      return this.kpiTotalJamCount + 'j';
+    },
+    timeFilteredHelperLogs: function () {
+      var range = this.activeTimeRange;
+      if (!range || (!range.start && !range.end)) return this.helperTaskLogs || [];
+      var startMs = range.start ? range.start.getTime() : null;
+      var endMs = range.end ? range.end.getTime() : null;
+      return (this.helperTaskLogs || []).filter(function (log) {
+        var dt = extractJsDate(log.createdAt) || ZcpAttendanceService.parseYmdLocal(log.tanggal);
+        if (!dt) return false;
+        var ms = dt.getTime();
+        if (startMs !== null && ms < startMs) return false;
+        if (endMs !== null && ms > endMs) return false;
+        return true;
+      });
+    },
+    helperStatsList: function () {
+      var map = {};
+      this.timeFilteredHelperLogs.forEach(function (log) {
+        var key = log.helperId || log.namaHelper;
+        if (!key) return;
+        if (!map[key]) {
+          map[key] = {
+            key: key,
+            helperId: log.helperId || '',
+            namaHelper: log.namaHelper || 'Helper',
+            taskCount: 0,
+            totalBayaran: 0
+          };
+        }
+        map[key].taskCount += 1;
+        map[key].totalBayaran += Number(log.bayaran) || 0;
+      });
+      return Object.keys(map)
+        .map(function (k) {
+          return map[k];
+        })
+        .sort(function (a, b) {
+          return b.totalBayaran - a.totalBayaran;
+        });
+    },
+    totalHelperPayout: function () {
+      return this.timeFilteredHelperLogs.reduce(function (sum, l) {
+        return sum + (Number(l.bayaran) || 0);
+      }, 0);
+    },
+    grandTotalPengeluaranGaji: function () {
+      return this.kpiTotalGajiAmount + (this.isSuperadmin ? this.totalHelperPayout : 0);
     },
     visibleRequests: function () {
       var uid = this.currentUid;

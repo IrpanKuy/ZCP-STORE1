@@ -101,6 +101,8 @@ export default {
     expedisiCount: { type: Number, default: 0 },
     asalPesananCount: { type: Number, default: 0 },
     statusShopeeCount: { type: Number, default: 0 },
+    helperCount: { type: Number, default: 0 },
+    tugasHelperCount: { type: Number, default: 0 },
     boronganBadgeCount: { type: Number, default: 0 },
     usersCount: { type: Number, default: 0 }
   },
@@ -112,7 +114,9 @@ export default {
         this.kategoriCount +
         this.expedisiCount +
         this.asalPesananCount +
-        this.statusShopeeCount
+        this.statusShopeeCount +
+        this.helperCount +
+        this.tugasHelperCount
       );
     },
     avatarInitial: function () {
@@ -174,10 +178,16 @@ export default {
           badge: String(this.sablonCount)
         },
         {
-          key: 'borongan',
-          label: 'Borongan',
+          key: 'gaji',
+          label: 'Gaji',
           icon: 'payments',
           badge: this.boronganBadgeCount > 0 ? String(this.boronganBadgeCount) : ''
+        },
+        {
+          key: 'absensi',
+          label: 'Absensi',
+          icon: 'fact_check',
+          badge: ''
         },
         {
           key: 'master-data',

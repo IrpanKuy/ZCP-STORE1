@@ -169,15 +169,16 @@ function validateAndNormalizePayload(payload) {
     throw new Error('Jumlah perulangan harus antara 1 sampai 20.');
   }
 
+  var hanyaCatatSablon = Boolean(payload.hanyaCatatSablon);
   var rawItems = Array.isArray(payload.pesananItems) ? payload.pesananItems : [];
-  if (!rawItems.length) {
+  if (!hanyaCatatSablon && !rawItems.length) {
     throw new Error('Pilih minimal 1 pesanan yang terhubung dengan sablon ini.');
   }
 
   var seenPesanan = {};
   var cleanItems = [];
 
-  for (var i = 0; i < rawItems.length; i++) {
+  for (var i = 0; i < (hanyaCatatSablon ? 0 : rawItems.length); i++) {
     var item = rawItems[i] || {};
     var pid = String(item.pesananId || '').trim();
     if (!pid) {
@@ -235,6 +236,7 @@ function validateAndNormalizePayload(payload) {
 
   return {
     namaSablon: namaSablon,
+    hanyaCatatSablon: hanyaCatatSablon,
     pesananItems: cleanItems,
     jumlahPerulangan: jumlahPerulangan,
     fileSablon: Array.isArray(payload.fileSablon) ? payload.fileSablon : [],
@@ -374,10 +376,12 @@ export const ZcpSablonService = {
             var data = doc.data() || {};
             var count = Math.max(1, parseInt(data.jumlahPerulangan, 10) || 1);
             var checks = normalizeChecks(data.perulanganChecks, count);
+            var items = Array.isArray(data.pesananItems) ? data.pesananItems : [];
             return {
               id: doc.id,
               namaSablon: data.namaSablon || '',
-              pesananItems: Array.isArray(data.pesananItems) ? data.pesananItems : [],
+              hanyaCatatSablon: Boolean(data.hanyaCatatSablon) || items.length === 0,
+              pesananItems: items,
               jumlahPerulangan: count,
               perulanganChecks: checks,
               perulanganCheckMeta: normalizeCheckMeta(data.perulanganCheckMeta, checks),
@@ -411,6 +415,7 @@ export const ZcpSablonService = {
 
     var res = await db.collection(SABLON_COLLECTION).add({
       namaSablon: clean.namaSablon,
+      hanyaCatatSablon: clean.hanyaCatatSablon,
       pesananItems: clean.pesananItems,
       jumlahPerulangan: clean.jumlahPerulangan,
       perulanganChecks: checks,
@@ -431,8 +436,10 @@ export const ZcpSablonService = {
         module: 'Manajemen Sablon',
         targetName: clean.namaSablon,
         details:
-          clean.pesananItems.length +
-          ' pesanan • ' +
+          (clean.hanyaCatatSablon && !clean.pesananItems.length
+            ? 'Hanya catat sablon'
+            : clean.pesananItems.length + ' pesanan') +
+          ' • ' +
           clean.jumlahPerulangan +
           'x perulangan'
       });
@@ -477,6 +484,7 @@ export const ZcpSablonService = {
 
     await db.collection(SABLON_COLLECTION).doc(id).update({
       namaSablon: clean.namaSablon,
+      hanyaCatatSablon: clean.hanyaCatatSablon,
       pesananItems: clean.pesananItems,
       jumlahPerulangan: clean.jumlahPerulangan,
       perulanganChecks: newChecks,
@@ -516,8 +524,10 @@ export const ZcpSablonService = {
         module: 'Manajemen Sablon',
         targetName: clean.namaSablon,
         details:
-          clean.pesananItems.length +
-          ' pesanan • ' +
+          (clean.hanyaCatatSablon && !clean.pesananItems.length
+            ? 'Hanya catat sablon'
+            : clean.pesananItems.length + ' pesanan') +
+          ' • ' +
           clean.jumlahPerulangan +
           'x perulangan'
       });

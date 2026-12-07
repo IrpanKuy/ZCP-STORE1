@@ -196,6 +196,11 @@
           </option>
         </select>
 
+        <select v-model="sortOrder" class="filter-select" aria-label="Urutkan pesanan">
+          <option value="oldest">Urutkan: Terlama</option>
+          <option value="newest">Urutkan: Terbaru</option>
+        </select>
+
         <button
           v-if="!isKaryawan && filteredList.length"
           type="button"
@@ -818,6 +823,7 @@
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <strong>{{ row.nama }}</strong>
                   <span class="role-badge" :class="row.role">{{ row.role }}</span>
+                  <span v-if="row.uid === currentUserUid" class="badge-count">Saya</span>
                 </div>
                 <div v-if="kontribusiModalIsMulti" class="kontribusi-qty-wrap">
                   <span class="badge-count">{{ getModalRowQty(row) }} pcs</span>
@@ -995,6 +1001,7 @@ export default {
       kategoriFilter: '',
       asalFilter: '',
       statusShopeeFilter: '',
+      sortOrder: 'oldest',
       currentPage: 1,
       localPageSize: this.defaultPageSize,
       selectedIds: [],
@@ -1040,6 +1047,9 @@ export default {
       this.currentPage = 1;
     },
     statusShopeeFilter: function () {
+      this.currentPage = 1;
+    },
+    sortOrder: function () {
       this.currentPage = 1;
     },
     pesananList: {
@@ -1255,25 +1265,20 @@ export default {
       });
     },
     activeFilteredOrders: function () {
-      return this.filteredList
-        .filter(function (o) {
-          return !o.statusSelesai;
-        })
-        .sort(function (a, b) {
-          var aHas = Boolean(a.tanggalDeadline);
-          var bHas = Boolean(b.tanggalDeadline);
-          if (aHas && !bHas) return -1;
-          if (!aHas && bHas) return 1;
-          if (aHas && bHas && a.tanggalDeadline !== b.tanggalDeadline) {
-            return a.tanggalDeadline < b.tanggalDeadline ? -1 : 1;
-          }
-          return 0;
-        });
+      var active = this.filteredList.filter(function (o) {
+        return !o.statusSelesai;
+      });
+      return ZcpPesananService && ZcpPesananService.sortOrdersByCreatedAt
+        ? ZcpPesananService.sortOrdersByCreatedAt(active, this.sortOrder)
+        : active;
     },
     doneFilteredOrders: function () {
-      return this.filteredList.filter(function (o) {
+      var done = this.filteredList.filter(function (o) {
         return o.statusSelesai;
       });
+      return ZcpPesananService && ZcpPesananService.sortOrdersByCreatedAt
+        ? ZcpPesananService.sortOrdersByCreatedAt(done, this.sortOrder)
+        : done;
     },
     isKaryawan: function () {
       return this.userRole === 'karyawan';
@@ -1829,6 +1834,15 @@ export default {
         }
       });
 
+      var myUid = this.currentUserUid;
+      if (myUid) {
+        rows.sort(function (a, b) {
+          var aIsMe = a.uid === myUid ? 0 : 1;
+          var bIsMe = b.uid === myUid ? 0 : 1;
+          return aIsMe - bIsMe;
+        });
+      }
+
       this.kontribusiModal = {
         visible: true,
         order: order,
@@ -2031,7 +2045,7 @@ export default {
           await ZcpPesananService.toggleStatusSelesai(order.id, true, order);
           self.$emit('notify', {
             type: 'success',
-            message: 'Pesanan "' + order.namaPemesan + '" ditandai selesai & masuk ke Borongan.'
+            message: 'Pesanan "' + order.namaPemesan + '" ditandai selesai & masuk ke Gaji / Borongan.'
           });
         }
       });

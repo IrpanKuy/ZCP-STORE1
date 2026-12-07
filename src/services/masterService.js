@@ -9,6 +9,9 @@ var EXPEDISI_COLLECTION = 'master_expedisi';
 var ASAL_PESANAN_COLLECTION = 'master_asal_pesanan';
 var KATEGORI_PRODUK_COLLECTION = 'master_kategori_produk';
 var STATUS_SHOPEE_COLLECTION = 'master_status_shopee';
+var GROUP_SABLON_COLLECTION = 'master_group_sablon';
+var HELPER_COLLECTION = 'master_helper';
+var TUGAS_HELPER_COLLECTION = 'master_tugas_helper';
 
 function getDbOrThrow() {
   var db = ZcpFirebase && ZcpFirebase.getDb();
@@ -619,6 +622,350 @@ export const ZcpMasterService = {
         module: 'Master Status Pesanan Shopee',
         targetName: targetName || id,
         details: 'Menghapus master status pesanan Shopee'
+      });
+    }
+  },
+
+  fetchGroupSablon: async function () {
+    var db = getDbOrThrow();
+    var snap = await db.collection(GROUP_SABLON_COLLECTION).orderBy('createdAt', 'desc').get();
+    return snap.docs.map(function (doc) {
+      var data = doc.data() || {};
+      var rawIds = Array.isArray(data.pesananIds) ? data.pesananIds : [];
+      var seen = {};
+      var pesananIds = [];
+      for (var i = 0; i < rawIds.length; i++) {
+        var pid = String(rawIds[i] || '').trim();
+        if (pid && !seen[pid]) {
+          seen[pid] = true;
+          pesananIds.push(pid);
+        }
+      }
+      return {
+        id: doc.id,
+        namaGroup: data.namaGroup || '',
+        pesananIds: pesananIds,
+        catatan: data.catatan || '',
+        createdAt: data.createdAt || null,
+        updatedAt: data.updatedAt || null
+      };
+    });
+  },
+
+  addGroupSablon: async function (payload) {
+    var db = getDbOrThrow();
+    var namaGroup = (payload && payload.namaGroup ? String(payload.namaGroup) : '').trim();
+    if (!namaGroup) {
+      throw new Error('Nama group sablon wajib diisi.');
+    }
+    var rawIds = payload && Array.isArray(payload.pesananIds) ? payload.pesananIds : [];
+    var seen = {};
+    var pesananIds = [];
+    for (var i = 0; i < rawIds.length; i++) {
+      var pid = String(rawIds[i] || '').trim();
+      if (pid && !seen[pid]) {
+        seen[pid] = true;
+        pesananIds.push(pid);
+      }
+    }
+    var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+    var res = await db.collection(GROUP_SABLON_COLLECTION).add({
+      namaGroup: namaGroup,
+      pesananIds: pesananIds,
+      catatan: catatan,
+      createdAt: ZcpFirebase.serverTimestamp(),
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'CREATE',
+        module: 'Master Group Sablon',
+        targetName: namaGroup,
+        details: 'Membuat group sablon baru (' + pesananIds.length + ' pesanan)'
+      });
+    }
+    return res;
+  },
+
+  updateGroupSablon: async function (id, payload) {
+    var db = getDbOrThrow();
+    var namaGroup = (payload && payload.namaGroup ? String(payload.namaGroup) : '').trim();
+    if (!id) {
+      throw new Error('ID group sablon tidak valid.');
+    }
+    if (!namaGroup) {
+      throw new Error('Nama group sablon wajib diisi.');
+    }
+    var rawIds = payload && Array.isArray(payload.pesananIds) ? payload.pesananIds : [];
+    var seen = {};
+    var pesananIds = [];
+    for (var i = 0; i < rawIds.length; i++) {
+      var pid = String(rawIds[i] || '').trim();
+      if (pid && !seen[pid]) {
+        seen[pid] = true;
+        pesananIds.push(pid);
+      }
+    }
+    var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+    await db.collection(GROUP_SABLON_COLLECTION).doc(id).update({
+      namaGroup: namaGroup,
+      pesananIds: pesananIds,
+      catatan: catatan,
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'UPDATE',
+        module: 'Master Group Sablon',
+        targetName: namaGroup,
+        details: 'Memperbarui group sablon (' + pesananIds.length + ' pesanan)'
+      });
+    }
+  },
+
+  setPesananMembershipInGroups: async function (pesananId, targetGroupIds, allGroups) {
+    var db = getDbOrThrow();
+    var cleanPid = String(pesananId || '').trim();
+    if (!cleanPid) {
+      throw new Error('ID pesanan tidak valid.');
+    }
+    var targetMap = {};
+    (Array.isArray(targetGroupIds) ? targetGroupIds : []).forEach(function (gid) {
+      var cleanGid = String(gid || '').trim();
+      if (cleanGid) targetMap[cleanGid] = true;
+    });
+
+    var groups = Array.isArray(allGroups) ? allGroups : [];
+    var batch = db.batch();
+    var changedCount = 0;
+
+    for (var i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      if (!g || !g.id) continue;
+      var currentIds = Array.isArray(g.pesananIds) ? g.pesananIds : [];
+      var currentlyIn = currentIds.indexOf(cleanPid) !== -1;
+      var shouldBeIn = Boolean(targetMap[g.id]);
+      if (currentlyIn === shouldBeIn) continue;
+
+      var nextIds = shouldBeIn
+        ? currentIds.concat([cleanPid])
+        : currentIds.filter(function (id) {
+            return id !== cleanPid;
+          });
+      batch.update(db.collection(GROUP_SABLON_COLLECTION).doc(g.id), {
+        pesananIds: nextIds,
+        updatedAt: ZcpFirebase.serverTimestamp()
+      });
+      changedCount++;
+    }
+
+    if (changedCount > 0) {
+      await batch.commit();
+    }
+    return changedCount;
+  },
+
+  deleteGroupSablon: async function (id, targetName) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID group sablon tidak valid.');
+    }
+    await db.collection(GROUP_SABLON_COLLECTION).doc(id).delete();
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'DELETE',
+        module: 'Master Group Sablon',
+        targetName: targetName || id,
+        details: 'Menghapus master group sablon'
+      });
+    }
+  },
+
+  fetchHelper: async function () {
+    var db = getDbOrThrow();
+    var snap = await db.collection(HELPER_COLLECTION).orderBy('createdAt', 'desc').get();
+    return snap.docs.map(function (doc) {
+      var data = doc.data() || {};
+      return {
+        id: doc.id,
+        namaHelper: data.namaHelper || '',
+        catatan: data.catatan || '',
+        createdAt: data.createdAt || null,
+        updatedAt: data.updatedAt || null
+      };
+    });
+  },
+
+  addHelper: async function (payload) {
+    var db = getDbOrThrow();
+    var namaHelper = (payload && payload.namaHelper ? String(payload.namaHelper) : '').trim();
+    if (!namaHelper) {
+      throw new Error('Nama helper wajib diisi.');
+    }
+    var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+    var res = await db.collection(HELPER_COLLECTION).add({
+      namaHelper: namaHelper,
+      catatan: catatan,
+      createdAt: ZcpFirebase.serverTimestamp(),
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'CREATE',
+        module: 'Master Helper',
+        targetName: namaHelper,
+        details: 'Menambahkan master helper baru'
+      });
+    }
+    return res;
+  },
+
+  updateHelper: async function (id, payload) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID helper tidak valid.');
+    }
+    var namaHelper = (payload && payload.namaHelper ? String(payload.namaHelper) : '').trim();
+    if (!namaHelper) {
+      throw new Error('Nama helper wajib diisi.');
+    }
+    var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+    await db.collection(HELPER_COLLECTION).doc(id).update({
+      namaHelper: namaHelper,
+      catatan: catatan,
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'UPDATE',
+        module: 'Master Helper',
+        targetName: namaHelper,
+        details: 'Memperbarui data master helper'
+      });
+    }
+  },
+
+  deleteHelper: async function (id, targetName) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID helper tidak valid.');
+    }
+    await db.collection(HELPER_COLLECTION).doc(id).delete();
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'DELETE',
+        module: 'Master Helper',
+        targetName: targetName || id,
+        details: 'Menghapus master helper'
+      });
+    }
+  },
+
+  fetchTugasHelper: async function () {
+    var db = getDbOrThrow();
+    var snap = await db.collection(TUGAS_HELPER_COLLECTION).orderBy('createdAt', 'desc').get();
+    return snap.docs.map(function (doc) {
+      var data = doc.data() || {};
+      var bayaran = Math.max(0, Math.round(Number(data.bayaran) || 0));
+      return {
+        id: doc.id,
+        namaTugas: data.namaTugas || '',
+        bayaran: bayaran,
+        catatan: data.catatan || '',
+        createdAt: data.createdAt || null,
+        updatedAt: data.updatedAt || null
+      };
+    });
+  },
+
+  addTugasHelper: async function (payload) {
+    var db = getDbOrThrow();
+    var namaTugas = (payload && payload.namaTugas ? String(payload.namaTugas) : '').trim();
+    if (!namaTugas) {
+      throw new Error('Nama tugas helper wajib diisi.');
+    }
+    var rawBayaran = Number(payload && payload.bayaran);
+    if (!isFinite(rawBayaran) || rawBayaran < 0) {
+      throw new Error('Nominal bayaran tugas helper harus angka >= 0.');
+    }
+    var bayaran = Math.round(rawBayaran);
+    var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+    var res = await db.collection(TUGAS_HELPER_COLLECTION).add({
+      namaTugas: namaTugas,
+      bayaran: bayaran,
+      catatan: catatan,
+      createdAt: ZcpFirebase.serverTimestamp(),
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'CREATE',
+        module: 'Master Tugas Helper',
+        targetName: namaTugas,
+        details: 'Bayaran: Rp ' + bayaran.toLocaleString('id-ID')
+      });
+    }
+    return res;
+  },
+
+  updateTugasHelper: async function (id, payload) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID tugas helper tidak valid.');
+    }
+    var namaTugas = (payload && payload.namaTugas ? String(payload.namaTugas) : '').trim();
+    if (!namaTugas) {
+      throw new Error('Nama tugas helper wajib diisi.');
+    }
+    var rawBayaran = Number(payload && payload.bayaran);
+    if (!isFinite(rawBayaran) || rawBayaran < 0) {
+      throw new Error('Nominal bayaran tugas helper harus angka >= 0.');
+    }
+    var bayaran = Math.round(rawBayaran);
+    var catatan = (payload && payload.catatan ? String(payload.catatan) : '').trim();
+
+    await db.collection(TUGAS_HELPER_COLLECTION).doc(id).update({
+      namaTugas: namaTugas,
+      bayaran: bayaran,
+      catatan: catatan,
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'UPDATE',
+        module: 'Master Tugas Helper',
+        targetName: namaTugas,
+        details: 'Bayaran: Rp ' + bayaran.toLocaleString('id-ID')
+      });
+    }
+  },
+
+  deleteTugasHelper: async function (id, targetName) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID tugas helper tidak valid.');
+    }
+    await db.collection(TUGAS_HELPER_COLLECTION).doc(id).delete();
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'DELETE',
+        module: 'Master Tugas Helper',
+        targetName: targetName || id,
+        details: 'Menghapus master tugas helper'
       });
     }
   }

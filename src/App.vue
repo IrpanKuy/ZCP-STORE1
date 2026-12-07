@@ -30,6 +30,8 @@
     :expedisi-count="sidebarCounts.expedisiCount"
     :asal-pesanan-count="sidebarCounts.asalPesananCount"
     :status-shopee-count="sidebarCounts.statusShopeeCount"
+    :helper-count="sidebarCounts.helperCount"
+    :tugas-helper-count="sidebarCounts.tugasHelperCount"
     :borongan-badge-count="sidebarCounts.boronganBadgeCount"
     :users-count="sidebarCounts.usersCount"
     @navigate="navigatePage"
@@ -55,6 +57,44 @@
     ></app-navbar>
 
     <main>
+      <div
+        v-if="user && user.role === 'superadmin' && currentWeekAbsensiGenerated === false && !dismissedAbsensiBanner"
+        class="absensi-init-banner"
+        role="status"
+      >
+        <div class="absensi-init-banner-info">
+          <span class="material-symbols-rounded" style="font-size: 22px; color: var(--accent-info);">fact_check</span>
+          <div>
+            <div style="font-weight: 700; font-size: 14px;">
+              Data Absensi Minggu Ini Belum Dibuat ({{ currentWeekLabel }})
+            </div>
+            <div class="form-hint" style="margin-top: 2px;">
+              Buat data absensi mingguan (default Masuk) untuk seluruh Karyawan &amp; Admin aktif agar absensi dan gaji pokok minggu ini mulai berjalan.
+            </div>
+          </div>
+        </div>
+        <div class="action-group" style="flex-wrap: wrap;">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="generatingWeeklyAbsensi"
+            @click="generateCurrentWeekAbsensi"
+          >
+            <span v-if="generatingWeeklyAbsensi" class="spinner spinner-sm"></span>
+            <span v-else class="material-symbols-rounded" style="font-size: 17px;">playlist_add_check</span>
+            <span>{{ generatingWeeklyAbsensi ? 'Membuat...' : 'Buat Data Absensi Mingguan' }}</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="generatingWeeklyAbsensi"
+            @click="dismissedAbsensiBanner = true"
+          >
+            Nanti
+          </button>
+        </div>
+      </div>
+
       <dashboard-view
         v-if="currentPage === 'dashboard'"
         :pesanan-list="pesananList"
@@ -75,6 +115,7 @@
         :expedisi-list="expedisiList"
         :asal-pesanan-list="asalPesananList"
         :status-shopee-list="statusShopeeList"
+        :group-sablon-list="groupSablonList"
         :stats="pesananStats"
         :loading="loadingPesanan"
         :drive-ready="driveReady"
@@ -84,6 +125,7 @@
         @notify="addToast"
         @request-confirm="openConfirm"
         @go-master="navigatePage('master-data')"
+        @refresh-group-sablon="loadMasterGroupSablon"
         @load-more="loadMorePesanan"
         @request-page-size="onRequestPesananPageSize"
       ></pesanan-view>
@@ -142,6 +184,7 @@
         :ai-queue="sablonAiQueue"
         :pesanan-list="pesananList"
         :sablon-list="sablonList"
+        :group-sablon-list="groupSablonList"
         :ai-config="aiConfig"
         :drive-ready="driveReady"
         :user-role="user.role"
@@ -155,7 +198,7 @@
       ></sablon-form-view>
 
       <borongan-view
-        v-else-if="currentPage === 'borongan'"
+        v-else-if="currentPage === 'gaji'"
         :pesanan-list="pesananList"
         :requests-list="boronganRequestsList"
         :staff-list="staffList"
@@ -163,10 +206,35 @@
         :user="user"
         :loading="loadingPesanan"
         :loading-requests="loadingBoronganRequests"
+        :absensi-list="absensiList"
+        :jam-kerja-list="jamKerjaList"
+        :helper-list="helperList"
+        :tugas-helper-list="tugasHelperList"
+        :helper-task-logs="helperTaskLogs"
+        :loading-absensi="loadingAbsensi"
+        :loading-jam-kerja="loadingJamKerja"
+        :loading-helper-tasks="loadingHelperTasks"
         :default-page-size="defaultPageSize"
         @notify="addToast"
         @request-confirm="openConfirm"
+        @go-master="navigatePage('master-data')"
+        @go-absensi="navigatePage('absensi')"
       ></borongan-view>
+
+      <absensi-view
+        v-else-if="currentPage === 'absensi'"
+        :absensi-list="absensiList"
+        :generated-weeks="absensiWeeksList"
+        :current-week-generated="Boolean(currentWeekAbsensiGenerated)"
+        :generating-week="generatingWeeklyAbsensi"
+        :users-list="usersList"
+        :staff-list="staffList"
+        :user="user"
+        :loading="loadingAbsensi"
+        :default-page-size="defaultPageSize"
+        @notify="addToast"
+        @generate-week="generateCurrentWeekAbsensi"
+      ></absensi-view>
 
       <master-data-view
         v-else-if="currentPage === 'master-data'"
@@ -175,11 +243,18 @@
         :expedisi-list="expedisiList"
         :asal-pesanan-list="asalPesananList"
         :status-shopee-list="statusShopeeList"
+        :group-sablon-list="groupSablonList"
+        :pesanan-list="pesananList"
+        :helper-list="helperList"
+        :tugas-helper-list="tugasHelperList"
         :loading-produk="loadingProduk"
         :loading-kategori-produk="loadingKategoriProduk"
         :loading-expedisi="loadingExpedisi"
         :loading-asal-pesanan="loadingAsalPesanan"
         :loading-status-shopee="loadingStatusShopee"
+        :loading-group-sablon="loadingGroupSablon"
+        :loading-helper="loadingHelper"
+        :loading-tugas-helper="loadingTugasHelper"
         :default-page-size="defaultPageSize"
         @notify="addToast"
         @request-confirm="openConfirm"
@@ -188,6 +263,9 @@
         @refresh-expedisi="loadMasterExpedisi"
         @refresh-asal-pesanan="loadMasterAsalPesanan"
         @refresh-status-shopee="loadMasterStatusShopee"
+        @refresh-group-sablon="loadMasterGroupSablon"
+        @refresh-helper="loadMasterHelper"
+        @refresh-tugas-helper="loadMasterTugasHelper"
       ></master-data-view>
 
       <akun-karyawan-view
@@ -274,6 +352,7 @@ import OperasionalView from './components/OperasionalView.vue';
 import SablonView from './components/SablonView.vue';
 import SablonFormView from './components/SablonFormView.vue';
 import BoronganView from './components/BoronganView.vue';
+import AbsensiView from './components/AbsensiView.vue';
 import MasterDataView from './components/MasterDataView.vue';
 import AkunKaryawanView from './components/AkunKaryawanView.vue';
 import ActivityLogView from './components/ActivityLogView.vue';
@@ -293,6 +372,9 @@ import { ZcpPesananService } from './services/pesananService.js';
 import { ZcpSablonService } from './services/sablonService.js';
 import { ZcpBoronganService } from './services/boronganService.js';
 import { ZcpSablonQueueService } from './services/sablonQueueService.js';
+import { ZcpAttendanceService } from './services/attendanceService.js';
+import { ZcpWorkHoursService } from './services/workHoursService.js';
+import { ZcpHelperTaskService } from './services/helperTaskService.js';
 
 var SUPERADMIN_ONLY_PAGES = ['akun-karyawan', 'log-aktivitas', 'pengaturan'];
 var MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -303,7 +385,8 @@ var VALID_PAGES = [
   'operasional',
   'sablon',
   'sablon-form',
-  'borongan',
+  'gaji',
+  'absensi',
   'master-data',
   'akun-karyawan',
   'log-aktivitas',
@@ -317,6 +400,7 @@ function parseHashPage() {
       .split('?')[0]
       .trim()
       .toLowerCase();
+    if (raw === 'borongan') raw = 'gaji';
     if (VALID_PAGES.indexOf(raw) !== -1) {
       return raw;
     }
@@ -344,7 +428,8 @@ var PAGE_TITLES = {
   operasional: { title: 'Operasional', breadcrumb: 'Operasional' },
   sablon: { title: 'Manajemen Sablon', breadcrumb: 'Manajemen Sablon' },
   'sablon-form': { title: 'Buat Data Sablon', breadcrumb: 'Manajemen Sablon / Buat Sablon' },
-  borongan: { title: 'Borongan', breadcrumb: 'Borongan' },
+  gaji: { title: 'Gaji', breadcrumb: 'Gaji' },
+  absensi: { title: 'Absensi', breadcrumb: 'Absensi' },
   'akun-karyawan': { title: 'Akun Karyawan', breadcrumb: 'Akun Karyawan' },
   'log-aktivitas': { title: 'Log Aktivitas', breadcrumb: 'Log Aktivitas' },
   pengaturan: { title: 'Pengaturan', breadcrumb: 'Pengaturan' }
@@ -375,6 +460,7 @@ export default {
     SablonView: SablonView,
     SablonFormView: SablonFormView,
     BoronganView: BoronganView,
+    AbsensiView: AbsensiView,
     MasterDataView: MasterDataView,
     AkunKaryawanView: AkunKaryawanView,
     ActivityLogView: ActivityLogView,
@@ -414,9 +500,19 @@ export default {
       expedisiList: [],
       asalPesananList: [],
       statusShopeeList: [],
+      groupSablonList: [],
+      helperList: [],
+      tugasHelperList: [],
       pesananList: [],
       sablonList: [],
       boronganRequestsList: [],
+      absensiList: [],
+      absensiWeeksList: [],
+      currentWeekAbsensiGenerated: null,
+      generatingWeeklyAbsensi: false,
+      dismissedAbsensiBanner: false,
+      jamKerjaList: [],
+      helperTaskLogs: [],
       usersList: [],
       logsList: [],
       loadingProduk: false,
@@ -424,9 +520,15 @@ export default {
       loadingExpedisi: false,
       loadingAsalPesanan: false,
       loadingStatusShopee: false,
+      loadingGroupSablon: false,
+      loadingHelper: false,
+      loadingTugasHelper: false,
       loadingPesanan: false,
       loadingSablon: false,
       loadingBoronganRequests: false,
+      loadingAbsensi: false,
+      loadingJamKerja: false,
+      loadingHelperTasks: false,
       loadingUsers: false,
       loadingLogs: false,
       loadingMoreLogs: false,
@@ -448,6 +550,8 @@ export default {
         expedisiCount: 0,
         asalPesananCount: 0,
         statusShopeeCount: 0,
+        helperCount: 0,
+        tugasHelperCount: 0,
         usersCount: 0,
         boronganBadgeCount: 0
       },
@@ -457,6 +561,9 @@ export default {
         expedisi: 0,
         asalPesanan: 0,
         statusShopee: 0,
+        groupSablon: 0,
+        helper: 0,
+        tugasHelper: 0,
         users: 0,
         sidebarCounts: 0
       },
@@ -495,6 +602,10 @@ export default {
       unsubPesanan: null,
       unsubSablon: null,
       unsubBoronganRequests: null,
+      unsubAbsensi: null,
+      unsubAbsensiWeeks: null,
+      unsubJamKerja: null,
+      unsubHelperTaskLogs: null,
       sablonFormState: ZcpSablonQueueService.formState,
       sablonAiQueue: ZcpSablonQueueService.aiQueue,
       sablonSaveJobs: ZcpSablonQueueService.saveJobs
@@ -510,6 +621,21 @@ export default {
         return { title: 'Edit Data Sablon', breadcrumb: 'Manajemen Sablon / Edit Sablon' };
       }
       return PAGE_TITLES[this.currentPage] || PAGE_TITLES['master-data'];
+    },
+    currentWeekLabel: function () {
+      if (!ZcpAttendanceService) return '';
+      var wk = ZcpAttendanceService.toIsoWeekString(new Date());
+      var range = ZcpAttendanceService.getIsoWeekRange(wk);
+      if (!range) return wk;
+      return (
+        'Minggu ke-' +
+        range.week +
+        ' (' +
+        ZcpAttendanceService.formatShortDate(range.start) +
+        ' – ' +
+        ZcpAttendanceService.formatShortDate(range.end) +
+        ')'
+      );
     },
     hasUnsavedSablonDrafts: function () {
       return Boolean(
@@ -589,7 +715,8 @@ export default {
       }
     },
     navigatePage: function (pageKey, opts) {
-      var targetPage = VALID_PAGES.indexOf(pageKey) !== -1 ? pageKey : 'dashboard';
+      var normalizedKey = pageKey === 'borongan' ? 'gaji' : pageKey;
+      var targetPage = VALID_PAGES.indexOf(normalizedKey) !== -1 ? normalizedKey : 'dashboard';
       if (
         SUPERADMIN_ONLY_PAGES.indexOf(targetPage) !== -1 &&
         (!this.user || this.user.role !== 'superadmin')
@@ -888,6 +1015,9 @@ export default {
       if (role === 'superadmin' || role === 'admin') {
         this.loadConfigs(role);
       }
+      if (role === 'superadmin') {
+        this.checkCurrentWeekAbsensi();
+      }
     },
     loadConfigs: function () {
       var self = this;
@@ -988,6 +1118,7 @@ export default {
         this.loadMasterExpedisi(false);
         this.loadMasterAsalPesanan(false);
         this.loadMasterStatusShopee(false);
+        this.loadMasterGroupSablon(false);
         return;
       }
 
@@ -1021,13 +1152,27 @@ export default {
         this.subscribeSablonList();
         this.loadMasterProduk(false);
         this.loadMasterKategoriProduk(false);
+        this.loadMasterGroupSablon(false);
         return;
       }
 
-      if (pageKey === 'borongan') {
+      if (pageKey === 'gaji' || pageKey === 'borongan') {
         this.pesananLimit = 300;
         this.subscribePesananList({ statusSelesai: true });
         this.subscribeBoronganRequestsList();
+        this.subscribeAbsensiList();
+        this.subscribeAbsensiWeeksList();
+        this.subscribeJamKerjaList();
+        this.subscribeHelperTaskLogsList();
+        this.loadUsers(false);
+        this.loadMasterHelper(false);
+        this.loadMasterTugasHelper(false);
+        return;
+      }
+
+      if (pageKey === 'absensi') {
+        this.subscribeAbsensiList();
+        this.subscribeAbsensiWeeksList();
         this.loadUsers(false);
         return;
       }
@@ -1038,6 +1183,11 @@ export default {
         this.loadMasterExpedisi(false);
         this.loadMasterAsalPesanan(false);
         this.loadMasterStatusShopee(false);
+        this.loadMasterGroupSablon(false);
+        this.loadMasterHelper(false);
+        this.loadMasterTugasHelper(false);
+        this.pesananLimit = 300;
+        this.subscribePesananList({});
         return;
       }
 
@@ -1172,6 +1322,198 @@ export default {
       } finally {
         this.loadingStatusShopee = false;
       }
+    },
+    loadMasterGroupSablon: async function (force) {
+      if (
+        force === false &&
+        this.isCacheValid('groupSablon', this.groupSablonList.length > 0)
+      ) {
+        return;
+      }
+      this.loadingGroupSablon = true;
+      try {
+        this.groupSablonList = await ZcpMasterService.fetchGroupSablon();
+        this.cacheTimestamps.groupSablon = Date.now();
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message:
+            'Gagal memuat Master Group Sablon: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingGroupSablon = false;
+      }
+    },
+    loadMasterHelper: async function (force) {
+      if (force === false && this.isCacheValid('helper', this.helperList.length > 0)) {
+        return;
+      }
+      this.loadingHelper = true;
+      try {
+        this.helperList = await ZcpMasterService.fetchHelper();
+        this.cacheTimestamps.helper = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat Master Helper: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingHelper = false;
+      }
+    },
+    loadMasterTugasHelper: async function (force) {
+      if (
+        force === false &&
+        this.isCacheValid('tugasHelper', this.tugasHelperList.length > 0)
+      ) {
+        return;
+      }
+      this.loadingTugasHelper = true;
+      try {
+        this.tugasHelperList = await ZcpMasterService.fetchTugasHelper();
+        this.cacheTimestamps.tugasHelper = Date.now();
+        if (force !== false) this.refreshSidebarCounts(true);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message:
+            'Gagal memuat Master Tugas Helper: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingTugasHelper = false;
+      }
+    },
+    subscribeAbsensiWeeksList: function () {
+      if (typeof this.unsubAbsensiWeeks === 'function') {
+        this.unsubAbsensiWeeks();
+        this.unsubAbsensiWeeks = null;
+      }
+      if (!this.user || !ZcpAttendanceService || !ZcpAttendanceService.subscribeGeneratedWeeks) return;
+      var self = this;
+      var curWk = ZcpAttendanceService.toIsoWeekString(new Date());
+      this.unsubAbsensiWeeks = ZcpAttendanceService.subscribeGeneratedWeeks(
+        function (list) {
+          self.absensiWeeksList = list;
+          self.currentWeekAbsensiGenerated = list.some(function (w) {
+            return w && w.weekKey === curWk;
+          });
+        },
+        function () {
+          // Abaikan jika gagal subscribe metadata minggu
+        }
+      );
+    },
+    checkCurrentWeekAbsensi: async function () {
+      if (!this.user || this.user.role !== 'superadmin' || !ZcpAttendanceService) return;
+      try {
+        var curWk = ZcpAttendanceService.toIsoWeekString(new Date());
+        var doc = await ZcpAttendanceService.fetchGeneratedWeek(curWk);
+        this.currentWeekAbsensiGenerated = Boolean(doc);
+      } catch (e) {
+        // Abaikan jika gagal cek awal
+      }
+    },
+    generateCurrentWeekAbsensi: async function () {
+      if (!this.user || this.user.role !== 'superadmin' || this.generatingWeeklyAbsensi) return;
+      this.generatingWeeklyAbsensi = true;
+      try {
+        if (!this.usersLoaded) {
+          await this.loadUsers(true);
+        }
+        var curWk = ZcpAttendanceService.toIsoWeekString(new Date());
+        var res = await ZcpAttendanceService.generateWeeklyAttendance(this.staffList, curWk);
+        this.currentWeekAbsensiGenerated = true;
+        this.dismissedAbsensiBanner = true;
+        this.addToast({
+          type: 'success',
+          message:
+            res.createdCount > 0
+              ? 'Data absensi minggu ini dibuat untuk ' +
+                res.employeeCount +
+                ' karyawan & admin (' +
+                res.createdCount +
+                ' entri baru).'
+              : 'Data absensi minggu ini sudah lengkap untuk ' +
+                res.employeeCount +
+                ' karyawan & admin.'
+        });
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: (err && err.message) || 'Gagal membuat data absensi mingguan.'
+        });
+      } finally {
+        this.generatingWeeklyAbsensi = false;
+      }
+    },
+    subscribeAbsensiList: function () {
+      if (typeof this.unsubAbsensi === 'function') {
+        this.unsubAbsensi();
+        this.unsubAbsensi = null;
+      }
+      if (!this.user || !ZcpAttendanceService) return;
+      var self = this;
+      this.loadingAbsensi = true;
+      this.unsubAbsensi = ZcpAttendanceService.subscribeAbsensi(
+        this.user,
+        function (list) {
+          self.absensiList = list;
+          self.loadingAbsensi = false;
+        },
+        function (err) {
+          self.loadingAbsensi = false;
+          self.addToast({
+            type: 'error',
+            message: 'Gagal memuat Absensi: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        }
+      );
+    },
+    subscribeJamKerjaList: function () {
+      if (typeof this.unsubJamKerja === 'function') {
+        this.unsubJamKerja();
+        this.unsubJamKerja = null;
+      }
+      if (!this.user || !ZcpWorkHoursService) return;
+      var self = this;
+      this.loadingJamKerja = true;
+      this.unsubJamKerja = ZcpWorkHoursService.subscribeJamKerja(
+        this.user,
+        function (list) {
+          self.jamKerjaList = list;
+          self.loadingJamKerja = false;
+        },
+        function (err) {
+          self.loadingJamKerja = false;
+          self.addToast({
+            type: 'error',
+            message: 'Gagal memuat Jam Kerja: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        }
+      );
+    },
+    subscribeHelperTaskLogsList: function () {
+      if (typeof this.unsubHelperTaskLogs === 'function') {
+        this.unsubHelperTaskLogs();
+        this.unsubHelperTaskLogs = null;
+      }
+      if (!this.user || !ZcpHelperTaskService) return;
+      var self = this;
+      this.loadingHelperTasks = true;
+      this.unsubHelperTaskLogs = ZcpHelperTaskService.subscribeHelperTasks(
+        function (list) {
+          self.helperTaskLogs = list;
+          self.loadingHelperTasks = false;
+        },
+        function (err) {
+          self.loadingHelperTasks = false;
+          self.addToast({
+            type: 'error',
+            message: 'Gagal memuat Tugas Helper: ' + ((err && err.message) || 'Akses ditolak')
+          });
+        }
+      );
     },
     subscribeBoronganRequestsList: function () {
       if (typeof this.unsubBoronganRequests === 'function') {
@@ -1348,9 +1690,28 @@ export default {
         this.unsubBoronganRequests();
         this.unsubBoronganRequests = null;
       }
+      if (typeof this.unsubAbsensi === 'function') {
+        this.unsubAbsensi();
+        this.unsubAbsensi = null;
+      }
+      if (typeof this.unsubAbsensiWeeks === 'function') {
+        this.unsubAbsensiWeeks();
+        this.unsubAbsensiWeeks = null;
+      }
+      if (typeof this.unsubJamKerja === 'function') {
+        this.unsubJamKerja();
+        this.unsubJamKerja = null;
+      }
+      if (typeof this.unsubHelperTaskLogs === 'function') {
+        this.unsubHelperTaskLogs();
+        this.unsubHelperTaskLogs = null;
+      }
       this.pesananList = [];
       this.sablonList = [];
       this.boronganRequestsList = [];
+      this.absensiList = [];
+      this.jamKerjaList = [];
+      this.helperTaskLogs = [];
       this.logsList = [];
       this.logsLoaded = false;
       this.lastLogDoc = null;
@@ -1361,6 +1722,9 @@ export default {
       this.loadingPesanan = false;
       this.loadingSablon = false;
       this.loadingBoronganRequests = false;
+      this.loadingAbsensi = false;
+      this.loadingJamKerja = false;
+      this.loadingHelperTasks = false;
       this.loadingLogs = false;
       this.loadingMoreLogs = false;
     },
@@ -1375,6 +1739,13 @@ export default {
       this.expedisiList = [];
       this.asalPesananList = [];
       this.statusShopeeList = [];
+      this.groupSablonList = [];
+      this.helperList = [];
+      this.tugasHelperList = [];
+      this.absensiWeeksList = [];
+      this.currentWeekAbsensiGenerated = null;
+      this.generatingWeeklyAbsensi = false;
+      this.dismissedAbsensiBanner = false;
       this.usersList = [];
       this.usersLoaded = false;
       this.loadingProduk = false;
@@ -1382,6 +1753,9 @@ export default {
       this.loadingExpedisi = false;
       this.loadingAsalPesanan = false;
       this.loadingStatusShopee = false;
+      this.loadingGroupSablon = false;
+      this.loadingHelper = false;
+      this.loadingTugasHelper = false;
       this.loadingUsers = false;
       this.cacheTimestamps = {
         produk: 0,
@@ -1389,6 +1763,9 @@ export default {
         expedisi: 0,
         asalPesanan: 0,
         statusShopee: 0,
+        groupSablon: 0,
+        helper: 0,
+        tugasHelper: 0,
         users: 0,
         sidebarCounts: 0
       };

@@ -14,7 +14,7 @@ function getDbOrThrow() {
   return db;
 }
 
-function normalizeBoronganPerSisi(val) {
+function normalizeMoney(val) {
   if (val === null || val === undefined || val === '') return 0;
   if (typeof val === 'number') {
     return isFinite(val) ? Math.max(0, Math.round(val)) : 0;
@@ -22,6 +22,14 @@ function normalizeBoronganPerSisi(val) {
   var cleaned = String(val).replace(/[^\d-]/g, '');
   var num = parseInt(cleaned, 10);
   return isFinite(num) ? Math.max(0, num) : 0;
+}
+
+function normalizeTipeGaji(val) {
+  return String(val || '').trim().toLowerCase() === 'perjam' ? 'perjam' : 'borongan';
+}
+
+function normalizeTipeGajiPokok(val) {
+  return String(val || '').trim().toLowerCase() === 'mingguan' ? 'mingguan' : 'harian';
 }
 
 function mapAuthCreateError(err) {
@@ -55,7 +63,11 @@ export const ZcpUserService = {
         nama: fallbackName,
         role: 'superadmin',
         active: true,
+        tipeGaji: 'borongan',
         boronganPerSisi: 0,
+        tarifPerJam: 0,
+        tipeGajiPokok: 'harian',
+        gajiPokok: 0,
         isImplicitSuperadmin: true
       };
     }
@@ -67,7 +79,11 @@ export const ZcpUserService = {
       nama: data.nama || fallbackName,
       role: data.role || 'karyawan',
       active: data.active !== false,
-      boronganPerSisi: normalizeBoronganPerSisi(data.boronganPerSisi),
+      tipeGaji: normalizeTipeGaji(data.tipeGaji),
+      boronganPerSisi: normalizeMoney(data.boronganPerSisi),
+      tarifPerJam: normalizeMoney(data.tarifPerJam),
+      tipeGajiPokok: normalizeTipeGajiPokok(data.tipeGajiPokok),
+      gajiPokok: normalizeMoney(data.gajiPokok),
       isImplicitSuperadmin: false
     };
   },
@@ -83,7 +99,11 @@ export const ZcpUserService = {
         email: data.email || '',
         role: data.role || 'karyawan',
         active: data.active !== false,
-        boronganPerSisi: normalizeBoronganPerSisi(data.boronganPerSisi),
+        tipeGaji: normalizeTipeGaji(data.tipeGaji),
+        boronganPerSisi: normalizeMoney(data.boronganPerSisi),
+        tarifPerJam: normalizeMoney(data.tarifPerJam),
+        tipeGajiPokok: normalizeTipeGajiPokok(data.tipeGajiPokok),
+        gajiPokok: normalizeMoney(data.gajiPokok),
         createdByName: data.createdByName || '',
         createdAt: data.createdAt || null,
         updatedAt: data.updatedAt || null
@@ -106,7 +126,11 @@ export const ZcpUserService = {
               email: data.email || '',
               role: data.role || 'karyawan',
               active: data.active !== false,
-              boronganPerSisi: normalizeBoronganPerSisi(data.boronganPerSisi),
+              tipeGaji: normalizeTipeGaji(data.tipeGaji),
+              boronganPerSisi: normalizeMoney(data.boronganPerSisi),
+              tarifPerJam: normalizeMoney(data.tarifPerJam),
+              tipeGajiPokok: normalizeTipeGajiPokok(data.tipeGajiPokok),
+              gajiPokok: normalizeMoney(data.gajiPokok),
               createdByName: data.createdByName || '',
               createdAt: data.createdAt || null,
               updatedAt: data.updatedAt || null
@@ -133,7 +157,11 @@ export const ZcpUserService = {
     var email = (payload.email || '').trim().toLowerCase();
     var password = String(payload.password || '');
     var role = payload.role === 'admin' ? 'admin' : 'karyawan';
-    var boronganPerSisi = normalizeBoronganPerSisi(payload.boronganPerSisi);
+    var tipeGaji = normalizeTipeGaji(payload.tipeGaji);
+    var boronganPerSisi = normalizeMoney(payload.boronganPerSisi);
+    var tarifPerJam = normalizeMoney(payload.tarifPerJam);
+    var tipeGajiPokok = normalizeTipeGajiPokok(payload.tipeGajiPokok);
+    var gajiPokok = normalizeMoney(payload.gajiPokok);
 
     if (!nama) throw new Error('Nama lengkap wajib diisi.');
     if (!email) throw new Error('Email wajib diisi.');
@@ -163,7 +191,11 @@ export const ZcpUserService = {
         email: email,
         role: role,
         active: true,
+        tipeGaji: tipeGaji,
         boronganPerSisi: boronganPerSisi,
+        tarifPerJam: tarifPerJam,
+        tipeGajiPokok: tipeGajiPokok,
+        gajiPokok: gajiPokok,
         createdByUid: actor.uid || '',
         createdByName: actor.nama || actor.email || 'Superadmin',
         createdAt: ZcpFirebase.serverTimestamp(),
@@ -178,6 +210,10 @@ export const ZcpUserService = {
     }
 
     if (ZcpActivityLogService) {
+      var rateDesc =
+        tipeGaji === 'perjam'
+          ? 'Perjam: Rp ' + tarifPerJam.toLocaleString('id-ID') + '/jam'
+          : 'Borongan: Rp ' + boronganPerSisi.toLocaleString('id-ID') + '/sisi';
       await ZcpActivityLogService.logActivity({
         action: 'CREATE',
         module: 'Akun Karyawan',
@@ -187,8 +223,12 @@ export const ZcpUserService = {
           role +
           ' (' +
           email +
-          '), Borongan/sisi: Rp ' +
-          boronganPerSisi.toLocaleString('id-ID')
+          '), ' +
+          rateDesc +
+          ', Pokok ' +
+          tipeGajiPokok +
+          ': Rp ' +
+          gajiPokok.toLocaleString('id-ID')
       });
     }
 
@@ -197,7 +237,11 @@ export const ZcpUserService = {
       nama: nama,
       email: email,
       role: role,
-      boronganPerSisi: boronganPerSisi
+      tipeGaji: tipeGaji,
+      boronganPerSisi: boronganPerSisi,
+      tarifPerJam: tarifPerJam,
+      tipeGajiPokok: tipeGajiPokok,
+      gajiPokok: gajiPokok
     };
   },
 
@@ -223,26 +267,54 @@ export const ZcpUserService = {
       updatedAt: ZcpFirebase.serverTimestamp()
     };
 
+    var hasTipeGaji = payload.tipeGaji !== undefined;
     var hasRate = payload.boronganPerSisi !== undefined;
-    var boronganPerSisi = 0;
-    if (hasRate) {
-      boronganPerSisi = normalizeBoronganPerSisi(payload.boronganPerSisi);
-      updateData.boronganPerSisi = boronganPerSisi;
-    }
+    var hasTarifJam = payload.tarifPerJam !== undefined;
+    var hasTipePokok = payload.tipeGajiPokok !== undefined;
+    var hasGajiPokok = payload.gajiPokok !== undefined;
+
+    var tipeGaji = hasTipeGaji ? normalizeTipeGaji(payload.tipeGaji) : 'borongan';
+    var boronganPerSisi = hasRate ? normalizeMoney(payload.boronganPerSisi) : 0;
+    var tarifPerJam = hasTarifJam ? normalizeMoney(payload.tarifPerJam) : 0;
+    var tipeGajiPokok = hasTipePokok ? normalizeTipeGajiPokok(payload.tipeGajiPokok) : 'harian';
+    var gajiPokok = hasGajiPokok ? normalizeMoney(payload.gajiPokok) : 0;
+
+    if (hasTipeGaji) updateData.tipeGaji = tipeGaji;
+    if (hasRate) updateData.boronganPerSisi = boronganPerSisi;
+    if (hasTarifJam) updateData.tarifPerJam = tarifPerJam;
+    if (hasTipePokok) updateData.tipeGajiPokok = tipeGajiPokok;
+    if (hasGajiPokok) updateData.gajiPokok = gajiPokok;
 
     await db.collection(USERS_COLLECTION).doc(uid).update(updateData);
 
     if (ZcpActivityLogService) {
+      var detailParts = [
+        'Role: ' + role,
+        'Status: ' + (active ? 'Aktif' : 'Nonaktif')
+      ];
+      if (hasTipeGaji) {
+        detailParts.push(
+          'Tipe Gaji: ' +
+            (tipeGaji === 'perjam'
+              ? 'Perjam (Rp ' + tarifPerJam.toLocaleString('id-ID') + '/jam)'
+              : 'Borongan (Rp ' + boronganPerSisi.toLocaleString('id-ID') + '/sisi)')
+        );
+      } else if (hasRate) {
+        detailParts.push('Borongan/sisi: Rp ' + boronganPerSisi.toLocaleString('id-ID'));
+      }
+      if (hasTipePokok || hasGajiPokok) {
+        detailParts.push(
+          'Gaji Pokok ' +
+            tipeGajiPokok +
+            ': Rp ' +
+            gajiPokok.toLocaleString('id-ID')
+        );
+      }
       await ZcpActivityLogService.logActivity({
         action: 'UPDATE',
         module: 'Akun Karyawan',
         targetName: nama,
-        details:
-          'Role: ' +
-          role +
-          ', Status: ' +
-          (active ? 'Aktif' : 'Nonaktif') +
-          (hasRate ? ', Borongan/sisi: Rp ' + boronganPerSisi.toLocaleString('id-ID') : '')
+        details: detailParts.join(', ')
       });
     }
   },

@@ -203,6 +203,13 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.namaStatus);
     }
 
+    // Master Data Group Sablon (namaGroup, pesananIds)
+    match /master_group_sablon/{groupId} {
+      allow read, delete: if isActiveUser();
+      allow create, update: if isActiveUser()
+        && isNonEmptyString(request.resource.data.namaGroup);
+    }
+
     // Koleksi Pesanan (Karyawan read-only di menu Pesanan; hanya Superadmin boleh membatalkan Selesai)
     match /pesanan/{pesananId} {
       allow read: if isActiveUser();
@@ -237,6 +244,77 @@ service cloud.firestore {
     // Log Perubahan AI Chatbot (maks 20 terakhir untuk audit & fitur Rollback AI)
     match /ai_change_logs/{logId} {
       allow read, create, update, delete: if isAdminOrSuper();
+    }
+
+    // Master Data Helper (namaHelper, catatan)
+    match /master_helper/{helperId} {
+      allow read, delete: if isActiveUser();
+      allow create, update: if isActiveUser()
+        && isNonEmptyString(request.resource.data.namaHelper);
+    }
+
+    // Master Data Tugas Helper (namaTugas, bayaran, catatan)
+    match /master_tugas_helper/{tugasId} {
+      allow read, delete: if isActiveUser();
+      allow create, update: if isActiveUser()
+        && isNonEmptyString(request.resource.data.namaTugas)
+        && request.resource.data.bayaran is number
+        && request.resource.data.bayaran >= 0;
+    }
+
+    // Koleksi Absensi (default = Masuk saat sudah di-generate; hanya minggu berjalan yang bisa diubah)
+    match /absensi/{absensiId} {
+      allow read: if isActiveUser();
+      allow create: if isSuperAdmin()
+        || (
+          isActiveUser()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.status in ['izin', 'tidak_masuk']
+        );
+      allow update: if isSuperAdmin()
+        || (
+          isActiveUser()
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+          && (resource.data.status == 'masuk' || resource.data.recordedByRole != 'superadmin')
+          && request.resource.data.status in ['izin', 'tidak_masuk']
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Metadata Minggu Absensi yang Sudah Dibuat Superadmin
+    match /absensi_weeks/{weekKey} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    // Koleksi Jam Kerja Karyawan Perjam
+    match /jam_kerja/{entryId} {
+      allow read: if isActiveUser();
+      allow create, update: if isSuperAdmin()
+        || (
+          isActiveUser()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.jam is number
+          && request.resource.data.jam >= 0
+          && request.resource.data.jam <= 24
+        );
+      allow delete: if isSuperAdmin()
+        || (isActiveUser() && resource.data.uid == request.auth.uid);
+    }
+
+    // Log Catat Tugas Helper (semua role dapat mencatat; menambah pengeluaran gaji)
+    match /helper_task_logs/{logId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser()
+        && request.resource.data.recordedByUid == request.auth.uid
+        && isNonEmptyString(request.resource.data.namaHelper)
+        && isNonEmptyString(request.resource.data.namaTugas)
+        && request.resource.data.bayaran is number
+        && request.resource.data.bayaran >= 0;
+      allow update: if isSuperAdmin();
+      allow delete: if isSuperAdmin()
+        || (isActiveUser() && resource.data.recordedByUid == request.auth.uid);
     }
 
     // Blokir seluruh akses ke koleksi lain secara default

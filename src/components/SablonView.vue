@@ -132,7 +132,7 @@
         {{
           (searchQuery || statusFilter !== 'all' || kategoriFilter)
             ? 'Coba ubah filter atau kata kunci pencarian di atas.'
-            : (isKaryawan ? 'Belum ada data sablon untuk diproses.' : 'Buat data sablon baru, upload film sablon, dan gunakan AI untuk mengisi jumlah sisi otomatis.')
+            : (isKaryawan ? 'Belum ada data sablon untuk diproses.' : 'Buat data sablon baru, upload film sablon, dan hubungkan ke pesanan atau group sablon.')
         }}
       </p>
       <button
@@ -171,25 +171,33 @@
             </div>
 
             <div class="sablon-linked-orders">
-              <div
-                v-for="(item, iIdx) in sablon.pesananItems"
-                :key="item.pesananId || iIdx"
-                class="sablon-linked-pill"
-              >
-                <span class="sablon-linked-name">
-                  {{ item.namaPemesan }} ({{ item.namaProduk }}):
-                </span>
-                <span
-                  v-for="(qty, sideName) in item.sisiQuantities"
-                  :key="sideName"
-                  v-show="qty > 0"
-                  class="chip"
+              <template v-if="sablon.pesananItems && sablon.pesananItems.length">
+                <div
+                  v-for="(item, iIdx) in sablon.pesananItems"
+                  :key="item.pesananId || iIdx"
+                  class="sablon-linked-pill"
                 >
-                  {{ sideName }}:
-                  <strong v-if="sablon.jumlahPerulangan > 1">
-                    {{ qty }} × {{ sablon.jumlahPerulangan }} = {{ qty * sablon.jumlahPerulangan }}
-                  </strong>
-                  <strong v-else>{{ qty }}</strong>
+                  <span class="sablon-linked-name">
+                    {{ item.namaPemesan }} ({{ item.namaProduk }}):
+                  </span>
+                  <span
+                    v-for="(qty, sideName) in item.sisiQuantities"
+                    :key="sideName"
+                    v-show="qty > 0"
+                    class="chip"
+                  >
+                    {{ sideName }}:
+                    <strong v-if="sablon.jumlahPerulangan > 1">
+                      {{ qty }} × {{ sablon.jumlahPerulangan }} = {{ qty * sablon.jumlahPerulangan }}
+                    </strong>
+                    <strong v-else>{{ qty }}</strong>
+                  </span>
+                </div>
+              </template>
+              <div v-else class="sablon-linked-pill">
+                <span class="form-hint" style="display: inline-flex; align-items: center; gap: 5px;">
+                  <span class="material-symbols-rounded" style="font-size: 15px;">edit_note</span>
+                  <span>Hanya catat sablon (tanpa data pesanan)</span>
                 </span>
               </div>
             </div>

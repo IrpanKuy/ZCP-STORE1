@@ -225,14 +225,18 @@ export const ZcpStatsService = {
       runAggregation('master_kategori_produk', null, null),
       runAggregation('master_expedisi', null, null),
       runAggregation('master_asal_pesanan', null, null),
-      runAggregation('master_status_shopee', null, null)
+      runAggregation('master_status_shopee', null, null),
+      runAggregation('master_helper', null, null),
+      runAggregation('master_tugas_helper', null, null)
     ]);
     return {
       produkCount: results[0] && typeof results[0].count === 'number' ? results[0].count : null,
       kategoriCount: results[1] && typeof results[1].count === 'number' ? results[1].count : null,
       expedisiCount: results[2] && typeof results[2].count === 'number' ? results[2].count : null,
       asalPesananCount: results[3] && typeof results[3].count === 'number' ? results[3].count : null,
-      statusShopeeCount: results[4] && typeof results[4].count === 'number' ? results[4].count : null
+      statusShopeeCount: results[4] && typeof results[4].count === 'number' ? results[4].count : null,
+      helperCount: results[5] && typeof results[5].count === 'number' ? results[5].count : null,
+      tugasHelperCount: results[6] && typeof results[6].count === 'number' ? results[6].count : null
     };
   },
 
@@ -268,6 +272,8 @@ export const ZcpStatsService = {
       expedisiCount: typeof master.expedisiCount === 'number' ? master.expedisiCount : 0,
       asalPesananCount: typeof master.asalPesananCount === 'number' ? master.asalPesananCount : 0,
       statusShopeeCount: typeof master.statusShopeeCount === 'number' ? master.statusShopeeCount : 0,
+      helperCount: typeof master.helperCount === 'number' ? master.helperCount : 0,
+      tugasHelperCount: typeof master.tugasHelperCount === 'number' ? master.tugasHelperCount : 0,
       usersCount: results[4] && typeof results[4].count === 'number' ? results[4].count : 0,
       boronganBadgeCount: results[5] && typeof results[5].count === 'number' ? results[5].count : 0
     };

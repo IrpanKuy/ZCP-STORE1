@@ -132,7 +132,7 @@
             <th>Nama</th>
             <th>Email</th>
             <th>Role Akses</th>
-            <th>Borongan / Sisi</th>
+            <th>Skema &amp; Tarif Gaji</th>
             <th>Status</th>
             <th>Dibuat</th>
             <th class="col-actions">Aksi</th>
@@ -155,12 +155,30 @@
             <td data-label="Role Akses">
               <span class="role-badge" :class="u.role">{{ roleLabel(u.role) }}</span>
             </td>
-            <td data-label="Borongan / Sisi">
-              <span v-if="u.boronganPerSisi > 0" class="gaji-rate-text">
-                <strong>{{ formatRupiah(u.boronganPerSisi) }}</strong>
-                <span class="form-hint" style="margin-left: 3px;">/ sisi</span>
-              </span>
-              <span v-else class="form-hint">Rp 0 / sisi</span>
+            <td data-label="Skema & Tarif Gaji">
+              <div style="display: flex; flex-direction: column; gap: 3px;">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <span
+                    class="status-badge"
+                    :class="u.tipeGaji === 'perjam' ? 'warn' : 'active'"
+                  >
+                    {{ u.tipeGaji === 'perjam' ? 'Perjam' : 'Borongan' }}
+                  </span>
+                  <span v-if="u.tipeGaji === 'perjam'" class="gaji-rate-text">
+                    <strong>{{ formatRupiah(u.tarifPerJam || 0) }}</strong>
+                    <span class="form-hint">/ jam</span>
+                  </span>
+                  <span v-else class="gaji-rate-text">
+                    <strong>{{ formatRupiah(u.boronganPerSisi || 0) }}</strong>
+                    <span class="form-hint">/ sisi</span>
+                  </span>
+                </div>
+                <div class="form-hint">
+                  Pokok {{ u.tipeGajiPokok === 'mingguan' ? 'Mingguan' : 'Harian' }}:
+                  <strong>{{ formatRupiah(u.gajiPokok || 0) }}</strong>
+                  / {{ u.tipeGajiPokok === 'mingguan' ? 'minggu' : 'hari' }}
+                </div>
+              </div>
             </td>
             <td data-label="Status">
               <span class="status-badge" :class="u.active !== false ? 'done' : 'danger'">
@@ -297,27 +315,95 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label" for="akun-borongan-sisi">
-              Tarif Borongan per Sisi (Rp)
-            </label>
-            <div class="input-prefix-wrap">
-              <span class="input-prefix-label">Rp</span>
-              <input
-                id="akun-borongan-sisi"
-                v-model.number="form.boronganPerSisi"
-                type="number"
-                min="0"
-                step="100"
-                class="form-control"
-                placeholder="Contoh: 1500"
-                :disabled="saving"
-              />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="akun-tipe-gaji">
+                Tipe Gaji <span class="required">*</span>
+              </label>
+              <select id="akun-tipe-gaji" v-model="form.tipeGaji" class="form-select" :disabled="saving">
+                <option value="borongan">Borongan (Per Sisi)</option>
+                <option value="perjam">Perjam</option>
+              </select>
             </div>
-            <span class="form-hint" style="margin-top: 6px; display: block;">
-              Tarif saat ini: <strong>{{ formatRupiah(form.boronganPerSisi || 0) }} / sisi</strong>. Digunakan untuk menghitung Gaji Borongan (Total Sisi &times; Tarif per Sisi).
-            </span>
+
+            <div v-if="form.tipeGaji === 'borongan'" class="form-group">
+              <label class="form-label" for="akun-borongan-sisi">
+                Tarif Borongan per Sisi (Rp)
+              </label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix-label">Rp</span>
+                <input
+                  id="akun-borongan-sisi"
+                  v-model.number="form.boronganPerSisi"
+                  type="number"
+                  min="0"
+                  step="100"
+                  class="form-control"
+                  placeholder="Contoh: 1500"
+                  :disabled="saving"
+                />
+              </div>
+            </div>
+
+            <div v-else class="form-group">
+              <label class="form-label" for="akun-tarif-jam">
+                Tarif Gaji per Jam (Rp)
+              </label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix-label">Rp</span>
+                <input
+                  id="akun-tarif-jam"
+                  v-model.number="form.tarifPerJam"
+                  type="number"
+                  min="0"
+                  step="500"
+                  class="form-control"
+                  placeholder="Contoh: 15000"
+                  :disabled="saving"
+                />
+              </div>
+            </div>
           </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="akun-tipe-pokok">
+                Gaji Pokok (Skema Absensi) <span class="required">*</span>
+              </label>
+              <select id="akun-tipe-pokok" v-model="form.tipeGajiPokok" class="form-select" :disabled="saving">
+                <option value="harian">Harian (Absensi Harian)</option>
+                <option value="mingguan">Mingguan (Absensi Mingguan)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="akun-gaji-pokok">
+                Nominal Gaji Pokok (Rp)
+              </label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix-label">Rp</span>
+                <input
+                  id="akun-gaji-pokok"
+                  v-model.number="form.gajiPokok"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  class="form-control"
+                  :placeholder="form.tipeGajiPokok === 'mingguan' ? 'Contoh: 500000' : 'Contoh: 50000'"
+                  :disabled="saving"
+                />
+              </div>
+            </div>
+          </div>
+
+          <span class="form-hint" style="margin-top: -6px; margin-bottom: 14px; display: block;">
+            <template v-if="form.tipeGajiPokok === 'mingguan'">
+              <strong>Skema Mingguan:</strong> Absensi berlaku seminggu sekali (default masuk). Gaji pokok <strong>{{ formatRupiah(form.gajiPokok || 0) }} / minggu</strong> bertambah jika tidak absen.
+            </template>
+            <template v-else>
+              <strong>Skema Harian:</strong> Absensi harian (default masuk). Gaji pokok <strong>{{ formatRupiah(form.gajiPokok || 0) }} / hari</strong> hanya bertambah jika masuk dan tidak absen.
+            </template>
+          </span>
 
           <div
             v-if="!editingUser || (editingUser.uid !== currentUserUid && editingUser.role !== 'superadmin')"
@@ -395,7 +481,11 @@ export default {
         password: '',
         role: 'karyawan',
         active: true,
-        boronganPerSisi: 0
+        tipeGaji: 'borongan',
+        boronganPerSisi: 0,
+        tarifPerJam: 0,
+        tipeGajiPokok: 'harian',
+        gajiPokok: 0
       }
     };
   },
@@ -472,7 +562,11 @@ export default {
         password: '',
         role: 'karyawan',
         active: true,
-        boronganPerSisi: 0
+        tipeGaji: 'borongan',
+        boronganPerSisi: 0,
+        tarifPerJam: 0,
+        tipeGajiPokok: 'harian',
+        gajiPokok: 0
       };
       this.modalOpen = true;
       this.$nextTick(function () {
@@ -490,7 +584,11 @@ export default {
         password: '',
         role: user.role || 'karyawan',
         active: user.active !== false,
-        boronganPerSisi: Number(user.boronganPerSisi) || 0
+        tipeGaji: user.tipeGaji === 'perjam' ? 'perjam' : 'borongan',
+        boronganPerSisi: Number(user.boronganPerSisi) || 0,
+        tarifPerJam: Number(user.tarifPerJam) || 0,
+        tipeGajiPokok: user.tipeGajiPokok === 'mingguan' ? 'mingguan' : 'harian',
+        gajiPokok: Number(user.gajiPokok) || 0
       };
       this.modalOpen = true;
       this.$nextTick(function () {
@@ -510,7 +608,11 @@ export default {
         this.formError = 'Nama lengkap wajib diisi.';
         return;
       }
+      var tipeGaji = this.form.tipeGaji === 'perjam' ? 'perjam' : 'borongan';
       var tarif = Math.max(0, Math.round(Number(this.form.boronganPerSisi) || 0));
+      var tarifPerJam = Math.max(0, Math.round(Number(this.form.tarifPerJam) || 0));
+      var tipeGajiPokok = this.form.tipeGajiPokok === 'mingguan' ? 'mingguan' : 'harian';
+      var gajiPokok = Math.max(0, Math.round(Number(this.form.gajiPokok) || 0));
 
       if (!this.editingUser) {
         var email = (this.form.email || '').trim();
@@ -531,7 +633,11 @@ export default {
             email: email,
             password: pass,
             role: this.form.role,
-            boronganPerSisi: tarif
+            tipeGaji: tipeGaji,
+            boronganPerSisi: tarif,
+            tarifPerJam: tarifPerJam,
+            tipeGajiPokok: tipeGajiPokok,
+            gajiPokok: gajiPokok
           });
           this.$emit('notify', {
             type: 'success',
@@ -553,7 +659,11 @@ export default {
           nama: nama,
           role: this.editingUser.uid === this.currentUserUid ? 'superadmin' : this.form.role,
           active: this.editingUser.uid === this.currentUserUid ? true : this.form.active,
-          boronganPerSisi: tarif
+          tipeGaji: tipeGaji,
+          boronganPerSisi: tarif,
+          tarifPerJam: tarifPerJam,
+          tipeGajiPokok: tipeGajiPokok,
+          gajiPokok: gajiPokok
         });
         this.$emit('notify', {
           type: 'success',
@@ -586,7 +696,11 @@ export default {
             nama: user.nama,
             role: user.role,
             active: nextActive,
-            boronganPerSisi: Number(user.boronganPerSisi) || 0
+            tipeGaji: user.tipeGaji === 'perjam' ? 'perjam' : 'borongan',
+            boronganPerSisi: Number(user.boronganPerSisi) || 0,
+            tarifPerJam: Number(user.tarifPerJam) || 0,
+            tipeGajiPokok: user.tipeGajiPokok === 'mingguan' ? 'mingguan' : 'harian',
+            gajiPokok: Number(user.gajiPokok) || 0
           });
           self.$emit('notify', {
             type: nextActive ? 'success' : 'info',
