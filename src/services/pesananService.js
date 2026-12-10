@@ -1,7 +1,7 @@
 /**
  * Service Firestore untuk Manajemen Pesanan, Kontribusi, & Status Operasional
  */
-import { ZcpFirebase } from '../firebase-config.js';
+import { ZcpFirebase, firebase } from '../firebase-config.js';
 import { ZcpActivityLogService } from './activityLogService.js';
 import { ZcpMasterService } from './masterService.js';
 
@@ -109,7 +109,14 @@ function getOrderProdukItems(order) {
         namaTemplateSisi: String((it && it.namaTemplateSisi) || '').trim(),
         namaSisi: sides,
         sisiGroupings: normalizeGroupingsForOrder(it && it.sisiGroupings, sides),
-        jumlahProduk: Math.max(0, parseInt(it && it.jumlahProduk, 10) || 0)
+        jumlahProduk: Math.max(0, parseInt(it && it.jumlahProduk, 10) || 0),
+        hppPerPcs:
+          it && it.hppPerPcs !== undefined && it.hppPerPcs !== null
+            ? Math.max(0, Number(it.hppPerPcs) || 0)
+            : 0,
+        shopeeItemId: String((it && it.shopeeItemId) || '').trim(),
+        shopeeModelId: String((it && it.shopeeModelId) || '').trim(),
+        shopeeModelName: String((it && it.shopeeModelName) || '').trim()
       };
     });
   }
@@ -392,7 +399,14 @@ function validateOrderPayload(payload) {
       namaTemplateSisi: String(item.namaTemplateSisi || '').trim(),
       namaSisi: sides,
       sisiGroupings: normalizeGroupingsForOrder(item.sisiGroupings, sides),
-      jumlahProduk: qty
+      jumlahProduk: qty,
+      hppPerPcs:
+        item.hppPerPcs !== undefined && item.hppPerPcs !== null
+          ? Math.max(0, Number(item.hppPerPcs) || 0)
+          : 0,
+      shopeeItemId: String(item.shopeeItemId || '').trim(),
+      shopeeModelId: String(item.shopeeModelId || '').trim(),
+      shopeeModelName: String(item.shopeeModelName || '').trim()
     };
   });
 
@@ -520,6 +534,16 @@ function mapPesananDoc(doc) {
     kontribusiUids: Array.isArray(data.kontribusiUids) ? data.kontribusiUids : kontribusiUids,
     kontribusiTotal:
       typeof data.kontribusiTotal === 'number' ? data.kontribusiTotal : kontribusiTotal,
+    sourceType: data.sourceType || (data.shopeeOrderSn ? 'shopee' : 'manual'),
+    shopeeOrderSn: data.shopeeOrderSn || '',
+    shopeeOrderStatus: data.shopeeOrderStatus || '',
+    shopeeCreateTime: Number(data.shopeeCreateTime) || 0,
+    shopeeUpdateTime: Number(data.shopeeUpdateTime) || 0,
+    shopeeShipByDate: Number(data.shopeeShipByDate) || 0,
+    shopeeBuyerUsername: data.shopeeBuyerUsername || '',
+    shopeeFinancial: data.shopeeFinancial || null,
+    profitSummary: data.profitSummary || null,
+    shopeeSyncedAt: data.shopeeSyncedAt || null,
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null
   };
@@ -1072,6 +1096,158 @@ export const ZcpPesananService = {
         details:
           'Bulk ubah status pesanan Shopee menjadi ' + (namaStatusShopee || '(Kosong)')
       });
+    }
+  },
+
+  findPesananByShopeeSns: async function (orderSns) {
+    var db = getDbOrThrow();
+    var cleanSns = [];
+    var seen = {};
+    (Array.isArray(orderSns) ? orderSns : []).forEach(function (sn) {
+      var s = String(sn || '').trim();
+      if (s && !seen[s]) {
+        seen[s] = true;
+        cleanSns.push(s);
+      }
+    });
+    var result = {};
+    if (!cleanSns.length) return result;
+
+    for (var start = 0; start < cleanSns.length; start += 30) {
+      var chunk = cleanSns.slice(start, start + 30);
+      var snap = await db
+        .collection(PESANAN_COLLECTION)
+        .where('shopeeOrderSn', 'in', chunk)
+        .get();
+      snap.docs.forEach(function (doc) {
+        var mapped = mapPesananDoc(doc);
+        if (mapped.shopeeOrderSn) {
+          result[mapped.shopeeOrderSn] = mapped;
+        }
+      });
+    }
+    return result;
+  },
+
+  createPesananFromShopee: async function (payload) {
+    var db = getDbOrThrow();
+    var clean = validateOrderPayload(payload);
+    var sisiProgress = buildInitialSisiProgress(clean.namaSisi, null);
+    var createTs =
+      payload.shopeeCreateTime && Number(payload.shopeeCreateTime) > 0 && firebase && firebase.firestore && firebase.firestore.Timestamp
+        ? firebase.firestore.Timestamp.fromMillis(Number(payload.shopeeCreateTime) * 1000)
+        : ZcpFirebase.serverTimestamp();
+
+    return await db.collection(PESANAN_COLLECTION).add({
+      namaPemesan: clean.namaPemesan,
+      asalPesananId: clean.asalPesananId,
+      namaAsalPesanan: clean.namaAsalPesanan,
+      produkItems: clean.produkItems,
+      produkId: clean.produkId,
+      namaProduk: clean.namaProduk,
+      kategoriId: clean.kategoriId,
+      namaKategori: clean.namaKategori,
+      templateSisiId: clean.templateSisiId,
+      namaTemplateSisi: clean.namaTemplateSisi,
+      namaSisi: clean.namaSisi,
+      sisiGroupings: clean.sisiGroupings,
+      jumlahProduk: clean.jumlahProduk,
+      sisiProgress: sisiProgress,
+      fileDesigns: clean.fileDesigns,
+      expedisiId: clean.expedisiId,
+      namaExpedisi: clean.namaExpedisi,
+      statusShopeeId: clean.statusShopeeId,
+      namaStatusShopee: clean.namaStatusShopee,
+      catatan: clean.catatan,
+      anggapSablonSelesai: clean.anggapSablonSelesai,
+      tanggalMulai: payload.tanggalMulai || '',
+      tanggalDeadline: payload.tanggalDeadline || '',
+      statusSelesai: false,
+      completedAt: null,
+      completedByUid: '',
+      completedByName: '',
+      kontribusi: [],
+      kontribusiUids: [],
+      kontribusiTotal: 0,
+      sourceType: 'shopee',
+      shopeeOrderSn: String(payload.shopeeOrderSn || '').trim(),
+      shopeeOrderStatus: String(payload.shopeeOrderStatus || '').trim(),
+      shopeeCreateTime: Number(payload.shopeeCreateTime) || 0,
+      shopeeUpdateTime: Number(payload.shopeeUpdateTime) || 0,
+      shopeeShipByDate: Number(payload.shopeeShipByDate) || 0,
+      shopeeBuyerUsername: String(payload.shopeeBuyerUsername || '').trim(),
+      shopeeFinancial: payload.shopeeFinancial || null,
+      profitSummary: payload.profitSummary || null,
+      shopeeSyncedAt: ZcpFirebase.serverTimestamp(),
+      createdAt: createTs,
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+  },
+
+  updatePesananShopeeFields: async function (id, patchData) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID pesanan tidak valid.');
+    }
+    var payload = Object.assign({}, patchData || {}, {
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+    await db.collection(PESANAN_COLLECTION).doc(id).update(payload);
+  },
+
+  updateOrderBiayaTambahanAndProfit: async function (id, biayaTambahan, profitSummary, orderLabel) {
+    var db = getDbOrThrow();
+    if (!id) {
+      throw new Error('ID pesanan tidak valid.');
+    }
+    var nextBiaya = Math.max(0, Math.round(Number(biayaTambahan) || 0));
+    var nextProfit = Object.assign({}, profitSummary || {}, {
+      biayaTambahan: nextBiaya
+    });
+    await db.collection(PESANAN_COLLECTION).doc(id).update({
+      profitSummary: nextProfit,
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'UPDATE',
+        module: 'Profit Shopee',
+        targetName: orderLabel || id,
+        details: 'Memperbarui biaya tambahan menjadi Rp ' + nextBiaya.toLocaleString('id-ID')
+      });
+    }
+    return nextProfit;
+  },
+
+  fetchShopeeOrdersForProfit: async function (limitCount) {
+    var db = getDbOrThrow();
+    var limit = Number(limitCount) > 0 ? Number(limitCount) : 500;
+    try {
+      var snap = await db
+        .collection(PESANAN_COLLECTION)
+        .where('sourceType', '==', 'shopee')
+        .orderBy('createdAt', 'desc')
+        .limit(limit)
+        .get();
+      return snap.docs.map(mapPesananDoc);
+    } catch (err) {
+      var code = err && err.code ? String(err.code) : '';
+      if (code === 'failed-precondition') {
+        var fallbackSnap = await db
+          .collection(PESANAN_COLLECTION)
+          .where('sourceType', '==', 'shopee')
+          .limit(limit)
+          .get();
+        var list = fallbackSnap.docs.map(mapPesananDoc);
+        list.sort(function (a, b) {
+          var ta = a.shopeeCreateTime ? a.shopeeCreateTime * 1000 : getTimestampMs(a.createdAt);
+          var tb = b.shopeeCreateTime ? b.shopeeCreateTime * 1000 : getTimestampMs(b.createdAt);
+          return tb - ta;
+        });
+        return list;
+      }
+      throw err;
     }
   }
 };

@@ -5608,3 +5608,137 @@ textarea {
     justify-content: space-between;
   }
 }
+
+/* =========================================================
+   Integrasi Shopee Sync & Laporan Profit Shopee
+   ========================================================= */
+.shopee-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  background: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.shopee-sn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  background: rgba(249, 115, 22, 0.1);
+  color: #ea580c;
+  cursor: pointer;
+}
+
+.shopee-sn-badge:hover {
+  background: rgba(249, 115, 22, 0.18);
+}
+
+[data-theme="dark"] .shopee-sn-badge {
+  color: #fb923c;
+  background: rgba(249, 115, 22, 0.2);
+}
+
+.auto-shopee-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--accent-info);
+  border: 1px solid rgba(37, 99, 235, 0.28);
+}
+
+.profit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.profit-pill.is-positive {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.profit-pill.is-negative {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.profit-pill.is-warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+[data-theme="dark"] .profit-pill.is-positive {
+  color: #34d399;
+}
+
+[data-theme="dark"] .profit-pill.is-negative {
+  color: #f87171;
+}
+
+[data-theme="dark"] .profit-pill.is-warning {
+  color: #fbbf24;
+}
+
+.fee-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.fee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.fee-row:last-child {
+  border-bottom: none;
+}
+
+.fee-row.is-deduction {
+  color: var(--text-secondary);
+}
+
+.fee-row.is-deduction span:last-child {
+  color: var(--accent-danger);
+  font-weight: 600;
+}
+
+.fee-row.is-subtotal {
+  background: var(--bg-surface-2);
+  font-weight: 700;
+}
+
+.fee-row.is-total {
+  background: var(--bg-surface-2);
+  font-size: 15px;
+  font-weight: 800;
+}

@@ -71,6 +71,7 @@
             <th class="col-no">No</th>
             <th>Nama Produk</th>
             <th>Kategori</th>
+            <th>HPP Default</th>
             <th>Template Sisi</th>
             <th>Jumlah Template</th>
             <th>Dibuat</th>
@@ -88,6 +89,13 @@
                 <span class="material-symbols-rounded" style="font-size: 18px;">checkroom</span>
               </span>
               <span>{{ item.namaProduk }}</span>
+              <span
+                v-if="item.autoCreatedFromShopee"
+                class="auto-shopee-badge"
+                title="Dibuat otomatis dari sinkronisasi Shopee"
+              >
+                Auto Shopee
+              </span>
             </div>
           </td>
           <td data-label="Kategori">
@@ -96,6 +104,12 @@
               <span>{{ resolveKategoriName(item) }}</span>
             </span>
             <span v-else style="color: var(--text-muted); font-size: 12.5px;">-</span>
+          </td>
+          <td data-label="HPP Default" style="white-space: nowrap;">
+            <span v-if="item.hppDefault > 0" style="font-weight: 600;">
+              {{ formatRupiah(item.hppDefault) }}
+            </span>
+            <span v-else style="color: var(--text-muted); font-size: 12.5px;">Belum diisi</span>
           </td>
           <td data-label="Template Sisi">
             <button
@@ -221,6 +235,60 @@
             </div>
           </div>
 
+          <div class="form-group">
+            <label class="form-label" for="produk-hpp-default">
+              HPP / Modal Default per pcs (Rp)
+            </label>
+            <div class="input-prefix-wrap">
+              <span class="input-prefix-label">Rp</span>
+              <input
+                id="produk-hpp-default"
+                v-model.number="hppDefault"
+                type="number"
+                min="0"
+                step="100"
+                class="form-control"
+                placeholder="Contoh: 25000 (opsional, untuk hitung profit Shopee)"
+                :disabled="saving"
+              />
+            </div>
+            <div class="form-hint">
+              Digunakan untuk menghitung Total Profit otomatis jika template sisi tidak memiliki HPP khusus.
+            </div>
+          </div>
+
+          <details style="margin-bottom: 14px;">
+            <summary style="cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent-info);">
+              Integrasi &amp; Mapping Shopee (Opsional)
+            </summary>
+            <div class="form-row-2" style="margin-top: 10px;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="produk-shopee-ids">Shopee Item ID Terhubung</label>
+                <input
+                  id="produk-shopee-ids"
+                  v-model="shopeeItemIdsText"
+                  type="text"
+                  class="form-control"
+                  placeholder="Pisahkan koma, mis: 2345678901, 2345678902"
+                  :disabled="saving"
+                />
+                <div class="form-hint">Otomatis terisi saat sync Shopee atau isi manual.</div>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="produk-shopee-keywords">Kata Kunci Judul Shopee</label>
+                <input
+                  id="produk-shopee-keywords"
+                  v-model="shopeeKeywordsText"
+                  type="text"
+                  class="form-control"
+                  placeholder="Pisahkan koma, mis: kaos combed 30s, kaos custom"
+                  :disabled="saving"
+                />
+                <div class="form-hint">Jika judul produk di Shopee mengandung kata ini, otomatis terhubung.</div>
+              </div>
+            </div>
+          </details>
+
           <div class="sisi-header-row" style="margin-bottom: 10px;">
             <div>
               <label class="form-label" style="margin-bottom: 2px;">
@@ -261,18 +329,73 @@
                 </button>
               </div>
 
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label class="form-label">
+                    Nama Template Sisi <span class="required">*</span>
+                  </label>
+                  <input
+                    v-model="tpl.namaTemplate"
+                    type="text"
+                    class="form-control"
+                    placeholder="Contoh: 2 Logo + A6, atau 4 Sisi Semua Design Sama"
+                    :disabled="saving"
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">
+                    HPP Khusus Template (Rp/pcs)
+                  </label>
+                  <div class="input-prefix-wrap">
+                    <span class="input-prefix-label">Rp</span>
+                    <input
+                      v-model="tpl.hppPerPcs"
+                      type="number"
+                      min="0"
+                      step="100"
+                      class="form-control"
+                      placeholder="Kosong = ikut HPP Default"
+                      :disabled="saving"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div class="form-group">
-                <label class="form-label">
-                  Nama Template Sisi <span class="required">*</span>
+                <label class="form-label" style="font-size: 12px;">
+                  Alias / Kata Kunci Variant Shopee (Opsional)
                 </label>
                 <input
-                  v-model="tpl.namaTemplate"
+                  v-model="tpl.shopeeKeywordsText"
                   type="text"
                   class="form-control"
-                  placeholder="Contoh: 2 Logo + A6, atau 4 Sisi Semua Design Sama"
+                  placeholder="Contoh: 4 sisi sama, 4 sisi"
                   :disabled="saving"
-                  required
                 />
+                <div
+                  v-if="tpl.shopeeModelIds && tpl.shopeeModelIds.length"
+                  class="chips-wrap"
+                  style="margin-top: 6px;"
+                >
+                  <span
+                    v-for="(mId, mIdx) in tpl.shopeeModelIds"
+                    :key="mId"
+                    class="auto-shopee-badge"
+                    style="gap: 4px;"
+                  >
+                    <span>Model ID: {{ mId }}</span>
+                    <button
+                      type="button"
+                      class="btn-ghost"
+                      style="border: none; padding: 0 2px; cursor: pointer; font-weight: 700; color: inherit;"
+                      title="Lepas ikatan Model ID ini"
+                      @click="tpl.shopeeModelIds.splice(mIdx, 1)"
+                    >
+                      &times;
+                    </button>
+                  </span>
+                </div>
               </div>
 
               <!-- Daftar Sisi Dinamis pada Template ini -->
@@ -420,8 +543,9 @@ function makeSideRow(value) {
   return { id: 'side_' + seqCounter, value: value || '' };
 }
 
-function makeTemplateRow(namaTemplate, sideValues, persistentId) {
+function makeTemplateRow(namaTemplate, sideValues, persistentId, extra) {
   seqCounter += 1;
+  var ex = extra && typeof extra === 'object' ? extra : {};
   var sideRows =
     Array.isArray(sideValues) && sideValues.length
       ? sideValues.map(function (v) {
@@ -433,6 +557,13 @@ function makeTemplateRow(namaTemplate, sideValues, persistentId) {
     localId: 'tpl_' + seqCounter,
     id: persistentId || 'tpl_' + Date.now() + '_' + seqCounter,
     namaTemplate: namaTemplate || '',
+    hppPerPcs:
+      ex.hppPerPcs !== undefined && ex.hppPerPcs !== null && ex.hppPerPcs !== ''
+        ? Number(ex.hppPerPcs)
+        : '',
+    shopeeModelIds: Array.isArray(ex.shopeeModelIds) ? ex.shopeeModelIds.slice() : [],
+    shopeeKeywordsText: Array.isArray(ex.shopeeKeywords) ? ex.shopeeKeywords.join(', ') : '',
+    autoCreatedFromShopee: Boolean(ex.autoCreatedFromShopee),
     sisiRows: sideRows
   };
 }
@@ -471,6 +602,10 @@ export default {
       selectedKategoriKey: '',
       snapshotKategoriId: '',
       snapshotKategoriName: '',
+      hppDefault: 0,
+      shopeeItemIdsText: '',
+      shopeeKeywordsText: '',
+      autoCreatedFromShopee: false,
       templateRows: [makeTemplateRow('')],
       formError: '',
       saving: false,
@@ -554,6 +689,9 @@ export default {
     formatDate: function (ts) {
       return ZcpMasterService.formatDate(ts);
     },
+    formatRupiah: function (val) {
+      return 'Rp ' + Math.round(Number(val) || 0).toLocaleString('id-ID');
+    },
     resolveKategoriName: function (item) {
       if (!item) return '';
       if (item.kategoriId) {
@@ -580,6 +718,10 @@ export default {
       this.selectedKategoriKey = '';
       this.snapshotKategoriId = '';
       this.snapshotKategoriName = '';
+      this.hppDefault = 0;
+      this.shopeeItemIdsText = '';
+      this.shopeeKeywordsText = '';
+      this.autoCreatedFromShopee = false;
       this.templateRows = [makeTemplateRow('', ['Depan', 'Belakang'])];
       this.formError = '';
       this.modalOpen = true;
@@ -605,10 +747,23 @@ export default {
         : '';
       this.snapshotKategoriId = item.kategoriId || '';
       this.snapshotKategoriName = item.namaKategori || '';
+      this.hppDefault = Number(item.hppDefault) || 0;
+      this.shopeeItemIdsText = Array.isArray(item.shopeeItemIds)
+        ? item.shopeeItemIds.join(', ')
+        : '';
+      this.shopeeKeywordsText = Array.isArray(item.shopeeKeywords)
+        ? item.shopeeKeywords.join(', ')
+        : '';
+      this.autoCreatedFromShopee = Boolean(item.autoCreatedFromShopee);
       var normalizedTpls = this.getNormalizedTemplates(item);
       this.templateRows = normalizedTpls.length
         ? normalizedTpls.map(function (tpl) {
-            return makeTemplateRow(tpl.namaTemplate, tpl.sisiList, tpl.id);
+            return makeTemplateRow(tpl.namaTemplate, tpl.sisiList, tpl.id, {
+              hppPerPcs: tpl.hppPerPcs,
+              shopeeModelIds: tpl.shopeeModelIds,
+              shopeeKeywords: tpl.shopeeKeywords,
+              autoCreatedFromShopee: tpl.autoCreatedFromShopee
+            });
           })
         : [makeTemplateRow('', ['Depan', 'Belakang'])];
       this.formError = '';
@@ -716,7 +871,19 @@ export default {
         cleanTemplates.push({
           id: tpl.id,
           namaTemplate: tplName,
-          sisiList: rawSides
+          sisiList: rawSides,
+          hppPerPcs:
+            tpl.hppPerPcs !== '' && tpl.hppPerPcs !== null && tpl.hppPerPcs !== undefined
+              ? Math.max(0, Math.round(Number(tpl.hppPerPcs) || 0))
+              : null,
+          shopeeModelIds: Array.isArray(tpl.shopeeModelIds) ? tpl.shopeeModelIds : [],
+          shopeeKeywords: (tpl.shopeeKeywordsText || '')
+            .split(',')
+            .map(function (s) {
+              return s.trim();
+            })
+            .filter(Boolean),
+          autoCreatedFromShopee: Boolean(tpl.autoCreatedFromShopee)
         });
       }
 
@@ -730,6 +897,20 @@ export default {
         namaKategori = this.snapshotKategoriName;
       }
 
+      var cleanHppDefault = Math.max(0, Math.round(Number(this.hppDefault) || 0));
+      var cleanShopeeIds = (this.shopeeItemIdsText || '')
+        .split(',')
+        .map(function (s) {
+          return s.trim();
+        })
+        .filter(Boolean);
+      var cleanShopeeKeywords = (this.shopeeKeywordsText || '')
+        .split(',')
+        .map(function (s) {
+          return s.trim();
+        })
+        .filter(Boolean);
+
       this.saving = true;
       try {
         if (this.editingId) {
@@ -737,6 +918,10 @@ export default {
             namaProduk: cleanProduk,
             kategoriId: kategoriId,
             namaKategori: namaKategori,
+            hppDefault: cleanHppDefault,
+            shopeeItemIds: cleanShopeeIds,
+            shopeeKeywords: cleanShopeeKeywords,
+            autoCreatedFromShopee: Boolean(this.autoCreatedFromShopee),
             templateSisi: cleanTemplates
           });
           this.$emit('notify', {
@@ -748,6 +933,10 @@ export default {
             namaProduk: cleanProduk,
             kategoriId: kategoriId,
             namaKategori: namaKategori,
+            hppDefault: cleanHppDefault,
+            shopeeItemIds: cleanShopeeIds,
+            shopeeKeywords: cleanShopeeKeywords,
+            autoCreatedFromShopee: false,
             templateSisi: cleanTemplates
           });
           this.$emit('notify', {

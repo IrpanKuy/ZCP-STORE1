@@ -118,11 +118,50 @@
           <option value="newest">Urutkan: Terbaru</option>
         </select>
 
+        <button
+          v-if="isSuperadmin"
+          type="button"
+          class="btn btn-secondary"
+          :disabled="syncingShopee"
+          title="Tarik pesanan terbaru dari Shopee melalui code.gs"
+          @click="$emit('sync-shopee')"
+        >
+          <span v-if="syncingShopee" class="spinner spinner-sm"></span>
+          <span v-else class="material-symbols-rounded" style="font-size: 18px;">sync</span>
+          <span>{{ syncingShopee ? 'Menyinkronkan...' : 'Sync Shopee' }}</span>
+        </button>
+
         <button v-if="!isReadOnly" type="button" class="btn btn-primary" @click="openAddModal">
           <span class="material-symbols-rounded" style="font-size: 19px;">add</span>
           <span>Tambah Pesanan</span>
         </button>
       </div>
+    </div>
+
+    <div v-if="isSuperadmin && (shopeeAutoSyncActive || (shopeeSyncState && (shopeeSyncState.lastSyncSummary || shopeeSyncState.lastError)))" class="shopee-sync-bar">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span class="shopee-status-badge">
+          <span class="material-symbols-rounded" style="font-size: 14px;">bolt</span>
+          <span>{{ shopeeAutoSyncActive ? 'Shopee Realtime Auto-Sync Aktif' : 'Shopee Sync Siap' }}</span>
+        </span>
+        <span v-if="shopeeSyncState && shopeeSyncState.lastSyncSummary" class="form-hint" style="margin: 0;">
+          {{ shopeeSyncState.lastSyncSummary }}
+          <template v-if="shopeeSyncState.lastSyncAt">
+            &bull; {{ formatSyncTimestamp(shopeeSyncState.lastSyncAt) }}
+          </template>
+        </span>
+        <span v-if="shopeeSyncState && shopeeSyncState.lastError" style="color: var(--accent-danger); font-size: 12px; font-weight: 600;">
+          Error terakhir: {{ shopeeSyncState.lastError }}
+        </span>
+      </div>
+      <button
+        type="button"
+        class="link-btn"
+        style="font-size: 12px; font-weight: 700;"
+        @click="$emit('open-profit-shopee')"
+      >
+        Lihat Total Profit Shopee &rarr;
+      </button>
     </div>
 
     <div v-if="loading" class="empty-state">
@@ -181,11 +220,36 @@
                   </span>
                   <span>{{ order.namaPemesan }}</span>
                 </div>
-                <div v-if="order.namaAsalPesanan" style="margin-top: 5px;">
-                  <span class="asal-badge">
+                <div v-if="order.namaAsalPesanan || order.shopeeOrderSn" style="margin-top: 5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                  <span v-if="order.namaAsalPesanan" class="asal-badge">
                     <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
                     <span>{{ order.namaAsalPesanan }}</span>
                   </span>
+                  <button
+                    v-if="order.shopeeOrderSn"
+                    type="button"
+                    class="shopee-sn-badge"
+                    title="Klik untuk menyalin No. Pesanan Shopee"
+                    @click="copyShopeeSn(order.shopeeOrderSn)"
+                  >
+                    <span class="material-symbols-rounded" style="font-size: 12px;">content_copy</span>
+                    <span>{{ order.shopeeOrderSn }}</span>
+                  </button>
+                </div>
+                <div
+                  v-if="isSuperadmin && order.profitSummary"
+                  style="margin-top: 5px;"
+                >
+                  <button
+                    type="button"
+                    class="profit-pill"
+                    :class="order.profitSummary.hasMissingHpp ? 'is-warning' : (order.profitSummary.totalProfit >= 0 ? 'is-positive' : 'is-negative')"
+                    title="Klik untuk melihat rincian potongan & Total Profit Shopee"
+                    @click="$emit('open-profit-shopee')"
+                  >
+                    <span>Profit: {{ formatRupiah(order.profitSummary.totalProfit) }}</span>
+                    <span v-if="order.profitSummary.hasMissingHpp" style="font-size: 10px;">(HPP 0)</span>
+                  </button>
                 </div>
                 <div
                   v-if="getOrderGroups(order.id).length"
@@ -1100,9 +1164,24 @@ export default {
     stats: {
       type: Object,
       default: null
-    }
+    },
+    shopeeSyncState: {
+      type: Object,
+      default: null
+    },
+    syncingShopee: { type: Boolean, default: false },
+    shopeeAutoSyncActive: { type: Boolean, default: false }
   },
-  emits: ['notify', 'request-confirm', 'go-master', 'refresh-group-sablon', 'load-more', 'request-page-size'],
+  emits: [
+    'notify',
+    'request-confirm',
+    'go-master',
+    'refresh-group-sablon',
+    'load-more',
+    'request-page-size',
+    'sync-shopee',
+    'open-profit-shopee'
+  ],
   data: function () {
     return {
       searchQuery: '',
@@ -1177,6 +1256,9 @@ export default {
     }
   },
   computed: {
+    isSuperadmin: function () {
+      return this.userRole === 'superadmin';
+    },
     isReadOnly: function () {
       return this.userRole === 'karyawan';
     },
@@ -1303,6 +1385,7 @@ export default {
             return (it.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1;
           });
         var matchAsal = (order.namaAsalPesanan || '').toLowerCase().indexOf(q) !== -1;
+        var matchShopeeSn = (order.shopeeOrderSn || '').toLowerCase().indexOf(q) !== -1;
         var matchExpedisi = (order.namaExpedisi || '').toLowerCase().indexOf(q) !== -1;
         var matchCatatan = (order.catatan || '').toLowerCase().indexOf(q) !== -1;
         var matchSisi =
@@ -1324,6 +1407,7 @@ export default {
           matchProduk ||
           matchKategori ||
           matchShopee ||
+          matchShopeeSn ||
           matchTemplate ||
           matchAsal ||
           matchExpedisi ||
@@ -1424,6 +1508,31 @@ export default {
     },
     formatDate: function (ts) {
       return ZcpPesananService.formatDate(ts);
+    },
+    formatRupiah: function (val) {
+      return 'Rp ' + Math.round(Number(val) || 0).toLocaleString('id-ID');
+    },
+    formatSyncTimestamp: function (ts) {
+      if (!ts) return '';
+      try {
+        var d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return '';
+      }
+    },
+    copyShopeeSn: async function (sn) {
+      if (!sn) return;
+      try {
+        if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(sn);
+          this.$emit('notify', {
+            type: 'success',
+            message: 'No. Pesanan Shopee "' + sn + '" disalin.'
+          });
+        }
+      } catch (e) {}
     },
     formatFileSize: function (bytes) {
       return ZcpPesananService.formatFileSize(bytes);
@@ -1875,6 +1984,19 @@ export default {
           return;
         }
 
+        var prevItems =
+          this.editingOrder && Array.isArray(this.editingOrder.produkItems)
+            ? this.editingOrder.produkItems
+            : [];
+        var prevItem = prevItems[rIdx] || {};
+        var resolvedHpp = Number(prevItem.hppPerPcs) || 0;
+        if (prodObj) {
+          resolvedHpp =
+            tpl && tpl.hppPerPcs !== null && tpl.hppPerPcs !== undefined
+              ? Number(tpl.hppPerPcs) || 0
+              : Number(prodObj.hppDefault) || 0;
+        }
+
         builtItems.push({
           itemId: row.itemId || 'item_' + (rIdx + 1),
           produkId: pId,
@@ -1885,7 +2007,11 @@ export default {
           namaTemplateSisi: tpl.namaTemplate,
           namaSisi: tpl.sisiList.slice(),
           sisiGroupings: [],
-          jumlahProduk: qty
+          jumlahProduk: qty,
+          hppPerPcs: resolvedHpp,
+          shopeeItemId: prevItem.shopeeItemId || '',
+          shopeeModelId: prevItem.shopeeModelId || '',
+          shopeeModelName: prevItem.shopeeModelName || ''
         });
       }
 

@@ -132,6 +132,12 @@ export default {
       if (this.userRole !== 'superadmin') return [];
       return [
         {
+          key: 'profit-shopee',
+          label: 'Profit Shopee',
+          icon: 'trending_up',
+          badge: ''
+        },
+        {
           key: 'akun-karyawan',
           label: 'Akun Karyawan',
           icon: 'manage_accounts',

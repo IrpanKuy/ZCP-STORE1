@@ -37,6 +37,35 @@ function normalizeSisiList(rawList) {
   return cleaned;
 }
 
+function normalizeStringIdArray(raw) {
+  var list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var v = String(list[i] || '').trim();
+    if (!v) continue;
+    var key = v.toLowerCase();
+    if (!seen[key]) {
+      seen[key] = true;
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+function normalizeNonNegativeNumber(raw, allowNull) {
+  if (allowNull && (raw === null || raw === undefined || raw === '')) {
+    return null;
+  }
+  var n = Number(raw);
+  if (!isFinite(n) || n < 0) return allowNull ? null : 0;
+  return Math.round(n);
+}
+
 function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi) {
   var list = Array.isArray(rawTemplates) ? rawTemplates : [];
   var result = [];
@@ -48,7 +77,11 @@ function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi) {
     result.push({
       id: String(tpl.id || '').trim() || 'tpl_' + (i + 1),
       namaTemplate: namaTemplate,
-      sisiList: sisiList
+      sisiList: sisiList,
+      hppPerPcs: normalizeNonNegativeNumber(tpl.hppPerPcs, true),
+      shopeeModelIds: normalizeStringIdArray(tpl.shopeeModelIds),
+      shopeeKeywords: normalizeStringIdArray(tpl.shopeeKeywords),
+      autoCreatedFromShopee: Boolean(tpl.autoCreatedFromShopee)
     });
   }
 
@@ -58,7 +91,11 @@ function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi) {
       result.push({
         id: 'tpl_legacy',
         namaTemplate: 'Default',
-        sisiList: fallbackSides
+        sisiList: fallbackSides,
+        hppPerPcs: null,
+        shopeeModelIds: [],
+        shopeeKeywords: [],
+        autoCreatedFromShopee: false
       });
     }
   }
@@ -85,6 +122,10 @@ function mapProdukDoc(doc) {
     namaProduk: data.namaProduk || '',
     kategoriId: data.kategoriId || '',
     namaKategori: data.namaKategori || '',
+    hppDefault: normalizeNonNegativeNumber(data.hppDefault, false),
+    shopeeItemIds: normalizeStringIdArray(data.shopeeItemIds),
+    shopeeKeywords: normalizeStringIdArray(data.shopeeKeywords),
+    autoCreatedFromShopee: Boolean(data.autoCreatedFromShopee),
     templateSisi: templateSisi,
     namaSisi: namaSisi.length ? namaSisi : normalizeSisiList(legacySides),
     createdAt: data.createdAt || null,
@@ -122,7 +163,11 @@ function validateProdukPayload(payload) {
     cleanTemplates.push({
       id: String(tpl.id || '').trim() || 'tpl_' + Date.now() + '_' + i,
       namaTemplate: namaTemplate,
-      sisiList: sisiList
+      sisiList: sisiList,
+      hppPerPcs: normalizeNonNegativeNumber(tpl.hppPerPcs, true),
+      shopeeModelIds: normalizeStringIdArray(tpl.shopeeModelIds),
+      shopeeKeywords: normalizeStringIdArray(tpl.shopeeKeywords),
+      autoCreatedFromShopee: Boolean(tpl.autoCreatedFromShopee)
     });
   }
 
@@ -135,7 +180,11 @@ function validateProdukPayload(payload) {
     cleanTemplates.push({
       id: 'tpl_' + Date.now(),
       namaTemplate: 'Default',
-      sisiList: legacySides
+      sisiList: legacySides,
+      hppPerPcs: null,
+      shopeeModelIds: [],
+      shopeeKeywords: [],
+      autoCreatedFromShopee: false
     });
   }
 
@@ -144,6 +193,10 @@ function validateProdukPayload(payload) {
     namaProduk: namaProduk,
     kategoriId: String(payload.kategoriId || '').trim(),
     namaKategori: String(payload.namaKategori || '').trim(),
+    hppDefault: normalizeNonNegativeNumber(payload.hppDefault, false),
+    shopeeItemIds: normalizeStringIdArray(payload.shopeeItemIds),
+    shopeeKeywords: normalizeStringIdArray(payload.shopeeKeywords),
+    autoCreatedFromShopee: Boolean(payload.autoCreatedFromShopee),
     templateSisi: cleanTemplates,
     namaSisi: namaSisi
   };
@@ -258,6 +311,10 @@ export const ZcpMasterService = {
       namaProduk: clean.namaProduk,
       kategoriId: clean.kategoriId,
       namaKategori: clean.namaKategori,
+      hppDefault: clean.hppDefault,
+      shopeeItemIds: clean.shopeeItemIds,
+      shopeeKeywords: clean.shopeeKeywords,
+      autoCreatedFromShopee: clean.autoCreatedFromShopee,
       templateSisi: clean.templateSisi,
       namaSisi: clean.namaSisi,
       createdAt: ZcpFirebase.serverTimestamp(),
@@ -295,6 +352,10 @@ export const ZcpMasterService = {
       namaProduk: clean.namaProduk,
       kategoriId: clean.kategoriId,
       namaKategori: clean.namaKategori,
+      hppDefault: clean.hppDefault,
+      shopeeItemIds: clean.shopeeItemIds,
+      shopeeKeywords: clean.shopeeKeywords,
+      autoCreatedFromShopee: clean.autoCreatedFromShopee,
       templateSisi: clean.templateSisi,
       namaSisi: clean.namaSisi,
       updatedAt: ZcpFirebase.serverTimestamp()

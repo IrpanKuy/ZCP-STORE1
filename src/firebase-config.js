@@ -12,16 +12,18 @@ import 'firebase/compat/auth';
 import 'firebase/compat/firestore';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyALEsC4q0UBApD6acMiyeLlJiQwZsyJdgY",
-  authDomain: "zcp-store.firebaseapp.com",
-  projectId: "zcp-store",
-  storageBucket: "zcp-store.firebasestorage.app",
-  messagingSenderId: "485122344431",
-  appId: "1:485122344431:web:d95000a47543701b1d621a",
-  measurementId: "G-03X1VXZR51"
+  apiKey: "AIzaSyCzLx42bJ0nlpmGI9lY7jLGqZ3ETUHWAhY",
+  authDomain: "zcp-test-88eac.firebaseapp.com",
+  projectId: "zcp-test-88eac",
+  storageBucket: "zcp-test-88eac.firebasestorage.app",
+  messagingSenderId: "739391718904",
+  appId: "1:739391718904:web:158aeff03fd6cc4d49820d",
+  measurementId: "G-DG3N6Z3DGN"
 };
 
 var DEFAULT_DRIVE_ROOT_FOLDER = 'ZCP_STORE_FILES';
+var GAS_URL =
+  'https://script.google.com/macros/s/AKfycbzhEUmhfL8hfR3qGVm9Hece_0pBtGtJwuG_r3S9FJraZ3VGMvkzYgMrXZG3uhabf-5wNg/exec';
 var runtimeDriveConfig = {
   clientId: '',
   clientSecret: '',
@@ -122,4 +124,4 @@ export const ZcpDriveConfig = {
   }
 };
 
-export { firebase };
+export { firebase, GAS_URL };

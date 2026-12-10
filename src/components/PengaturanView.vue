@@ -189,6 +189,228 @@
         </div>
       </form>
     </div>
+
+    <!-- Kartu Integrasi Shopee API & Auto-Sync (via code.gs) -->
+    <div class="card">
+      <div class="card-header-simple">
+        <div>
+          <h2>Integrasi Shopee API &amp; Auto-Sync (via code.gs)</h2>
+          <p>Seluruh request ke Shopee &amp; perhitungan potongan/profit dijalankan aman melalui Google Apps Script.</p>
+        </div>
+        <span class="material-symbols-rounded" style="color: #ea580c;">local_mall</span>
+      </div>
+      <form class="card-body" @submit.prevent="saveShopeeConfig">
+        <div class="form-group">
+          <label class="form-label" for="shopee-gas-url">URL Web App Google Apps Script (code.gs)</label>
+          <input
+            id="shopee-gas-url"
+            v-model="shopeeGasUrl"
+            type="url"
+            class="form-control"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            :disabled="savingShopeeConfig || checkingShopeeStatus"
+            required
+          />
+          <div class="form-hint">
+            Wajib berakhiran <code>/exec</code>. Browser hanya berkomunikasi ke URL ini agar request Shopee tidak terblokir.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="shopee-api-secret">API Secret code.gs (Opsional)</label>
+          <div style="position: relative; display: flex; align-items: center;">
+            <input
+              id="shopee-api-secret"
+              v-model="shopeeApiSecret"
+              :type="showShopeeSecret ? 'text' : 'password'"
+              class="form-control"
+              style="padding-right: 44px;"
+              placeholder="Samakan dengan var API_SECRET di code.gs (kosongkan jika tidak dipakai)"
+              autocomplete="off"
+              :disabled="savingShopeeConfig || checkingShopeeStatus"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon-sm"
+              style="position: absolute; right: 6px;"
+              :title="showShopeeSecret ? 'Sembunyikan Secret' : 'Lihat Secret'"
+              @click="showShopeeSecret = !showShopeeSecret"
+            >
+              <span class="material-symbols-rounded" style="font-size: 18px;">
+                {{ showShopeeSecret ? 'visibility_off' : 'visibility' }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="shopee-sync-interval">Interval Auto-Sync Realtime (Web App)</label>
+            <select
+              id="shopee-sync-interval"
+              v-model.number="shopeeAutoSyncIntervalSec"
+              class="form-select"
+              :disabled="savingShopeeConfig || !shopeeAutoSyncEnabled"
+            >
+              <option :value="60">Setiap 1 Menit</option>
+              <option :value="120">Setiap 2 Menit (Disarankan)</option>
+              <option :value="300">Setiap 5 Menit</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="shopee-days-back">Rentang Tarik Awal</label>
+            <select
+              id="shopee-days-back"
+              v-model.number="shopeeSyncDaysBack"
+              class="form-select"
+              :disabled="savingShopeeConfig"
+            >
+              <option :value="3">3 Hari Terakhir</option>
+              <option :value="7">7 Hari Terakhir</option>
+              <option :value="15">15 Hari Terakhir (Maks. Shopee)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" style="display: flex; flex-direction: column; gap: 8px;">
+          <label class="setting-checklist-card" :class="{ checked: shopeeAutoSyncEnabled }">
+            <input
+              v-model="shopeeAutoSyncEnabled"
+              type="checkbox"
+              class="setting-checklist-input"
+              :disabled="savingShopeeConfig"
+            />
+            <div class="setting-checklist-content">
+              <div class="setting-checklist-title">
+                <span>Aktifkan Auto-Sync Realtime saat Web App dibuka</span>
+              </div>
+              <div class="form-hint" style="margin-top: 2px;">
+                Otomatis menarik pesanan baru, update status, &amp; potongan profit Shopee ke Firestore.
+              </div>
+            </div>
+          </label>
+
+          <label class="setting-checklist-card" :class="{ checked: shopeeIncludeUnpaid }">
+            <input
+              v-model="shopeeIncludeUnpaid"
+              type="checkbox"
+              class="setting-checklist-input"
+              :disabled="savingShopeeConfig"
+            />
+            <div class="setting-checklist-content">
+              <div class="setting-checklist-title">
+                <span>Sertakan Pesanan Belum Bayar (UNPAID)</span>
+              </div>
+              <div class="form-hint" style="margin-top: 2px;">
+                Secara default dinonaktifkan agar pesanan belum dibayar tidak masuk antrean sablon.
+              </div>
+            </div>
+          </label>
+
+          <label class="setting-checklist-card" :class="{ checked: shopeeAutoDeadline }">
+            <input
+              v-model="shopeeAutoDeadline"
+              type="checkbox"
+              class="setting-checklist-input"
+              :disabled="savingShopeeConfig"
+            />
+            <div class="setting-checklist-content">
+              <div class="setting-checklist-title">
+                <span>Isi Deadline Otomatis dari Batas Kirim Shopee (ship_by_date)</span>
+              </div>
+            </div>
+          </label>
+        </div>
+
+        <div
+          v-if="shopeeStatusBox"
+          class="ai-config-status"
+          :class="shopeeStatusBox.type"
+          style="flex-direction: column; align-items: flex-start; gap: 4px;"
+        >
+          <div style="display: flex; align-items: center; gap: 6px; font-weight: 700;">
+            <span class="material-symbols-rounded" style="font-size: 18px;">
+              {{ shopeeStatusBox.type === 'success' ? 'check_circle' : 'error' }}
+            </span>
+            <span>{{ shopeeStatusBox.title }}</span>
+          </div>
+          <div style="font-size: 12px; opacity: 0.92;">{{ shopeeStatusBox.detail }}</div>
+        </div>
+
+        <div v-if="shopeeSyncState && (shopeeSyncState.lastSyncSummary || shopeeSyncState.lastError)" class="form-hint" style="margin-top: 8px;">
+          <div v-if="shopeeSyncState.lastSyncSummary">
+            <strong>Status Sync Terakhir:</strong> {{ shopeeSyncState.lastSyncSummary }}
+          </div>
+          <div v-if="shopeeSyncState.lastError" style="color: var(--accent-danger);">
+            <strong>Error:</strong> {{ shopeeSyncState.lastError }}
+          </div>
+        </div>
+
+        <details style="margin-top: 10px; margin-bottom: 12px;">
+          <summary style="cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent-info);">
+            Panduan Setup Sync 24/7 via Firebase Service Account di code.gs
+          </summary>
+          <ol style="margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-secondary); line-height: 1.55;">
+            <li>Buka Firebase Console &rarr; <strong>Project Settings &rarr; Service Accounts &rarr; Generate new private key</strong> (download file JSON).</li>
+            <li>Di Google Apps Script Editor &rarr; tempel isi terbaru <code>code.gs</code>, lalu simpan &amp; Deploy versi baru.</li>
+            <li>Buka <strong>Project Settings &rarr; Script Properties</strong> di Apps Script, tambahkan:
+              <code>FIREBASE_PROJECT_ID</code> (<code>zcp-test-88eac</code>),
+              <code>FIREBASE_CLIENT_EMAIL</code>, dan <code>FIREBASE_PRIVATE_KEY</code> dari file JSON tadi.</li>
+            <li>Jalankan fungsi <code>testFirebaseConnection</code> 1x, lalu jalankan <code>pasangTriggerSyncShopeeOrders</code> 1x agar sinkronisasi berjalan otomatis tiap 5 menit (24/7) meskipun browser ditutup.</li>
+          </ol>
+        </details>
+
+        <div style="margin-top: 14px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="checkingShopeeStatus || savingShopeeConfig"
+            @click="checkShopeeConnection"
+          >
+            <span v-if="checkingShopeeStatus" class="spinner spinner-sm"></span>
+            <span v-else class="material-symbols-rounded" style="font-size: 16px;">network_check</span>
+            <span>Cek Status</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="checkingShopeeStatus || savingShopeeConfig"
+            @click="refreshShopeeToken"
+          >
+            <span class="material-symbols-rounded" style="font-size: 16px;">autorenew</span>
+            <span>Refresh Token</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="checkingShopeeStatus || savingShopeeConfig"
+            @click="openShopeeAuthUrl"
+          >
+            <span class="material-symbols-rounded" style="font-size: 16px;">open_in_new</span>
+            <span>Otorisasi Toko</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="syncingShopee || savingShopeeConfig"
+            @click="$emit('sync-shopee')"
+          >
+            <span v-if="syncingShopee" class="spinner spinner-sm"></span>
+            <span v-else class="material-symbols-rounded" style="font-size: 16px;">sync</span>
+            <span>Sync Sekarang</span>
+          </button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="savingShopeeConfig || checkingShopeeStatus"
+          >
+            <span v-if="savingShopeeConfig" class="spinner spinner-sm"></span>
+            <span>{{ savingShopeeConfig ? 'Menyimpan...' : 'Simpan Konfigurasi Shopee' }}</span>
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Kartu Google Drive API, Profil Superadmin & Tema -->
@@ -436,6 +658,7 @@ import { ZcpUserService } from '../services/userService.js';
 import { ZcpSettingsService } from '../services/settingsService.js';
 import { ZcpDriveService } from '../services/driveService.js';
 import { ZcpAiService } from '../services/aiService.js';
+import { ZcpShopeeGatewayService } from '../services/shopeeGatewayService.js';
 
 export default {
   name: 'PengaturanView',
@@ -480,6 +703,28 @@ export default {
         };
       }
     },
+    shopeeConfig: {
+      type: Object,
+      default: function () {
+        return Object.assign(
+          {},
+          (ZcpSettingsService && ZcpSettingsService.DEFAULT_SHOPEE_CONFIG) || {
+            gasUrl: '',
+            apiSecret: '',
+            autoSyncEnabled: true,
+            autoSyncIntervalSec: 120,
+            syncDaysBack: 7,
+            includeUnpaid: false,
+            autoSetDeadlineFromShipByDate: false
+          }
+        );
+      }
+    },
+    shopeeSyncState: {
+      type: Object,
+      default: null
+    },
+    syncingShopee: { type: Boolean, default: false },
     theme: { type: String, default: 'light' }
   },
   emits: [
@@ -488,7 +733,9 @@ export default {
     'profile-updated',
     'settings-updated',
     'ai-config-updated',
-    'drive-config-updated'
+    'drive-config-updated',
+    'shopee-config-updated',
+    'sync-shopee'
   ],
   data: function () {
     var defaultGeminiUrl =
@@ -521,7 +768,23 @@ export default {
       showDriveAccessToken: false,
       savingDriveConfig: false,
       testingDrive: false,
-      driveTestStatus: null
+      driveTestStatus: null,
+      shopeeGasUrl: (this.shopeeConfig && this.shopeeConfig.gasUrl) || '',
+      shopeeApiSecret: (this.shopeeConfig && this.shopeeConfig.apiSecret) || '',
+      shopeeAutoSyncEnabled:
+        this.shopeeConfig && typeof this.shopeeConfig.autoSyncEnabled === 'boolean'
+          ? this.shopeeConfig.autoSyncEnabled
+          : true,
+      shopeeAutoSyncIntervalSec: (this.shopeeConfig && this.shopeeConfig.autoSyncIntervalSec) || 120,
+      shopeeSyncDaysBack: (this.shopeeConfig && this.shopeeConfig.syncDaysBack) || 7,
+      shopeeIncludeUnpaid: Boolean(this.shopeeConfig && this.shopeeConfig.includeUnpaid),
+      shopeeAutoDeadline: Boolean(
+        this.shopeeConfig && this.shopeeConfig.autoSetDeadlineFromShipByDate
+      ),
+      showShopeeSecret: false,
+      savingShopeeConfig: false,
+      checkingShopeeStatus: false,
+      shopeeStatusBox: null
     };
   },
   watch: {
@@ -556,6 +819,21 @@ export default {
           this.driveAccessToken = val.accessToken || '';
           this.driveRootFolderId = val.rootFolderId || '';
           this.driveRootFolderName = val.rootFolderName || defaultDriveRoot;
+        }
+      }
+    },
+    shopeeConfig: {
+      deep: true,
+      handler: function (val) {
+        if (val) {
+          this.shopeeGasUrl = val.gasUrl || '';
+          this.shopeeApiSecret = val.apiSecret || '';
+          this.shopeeAutoSyncEnabled =
+            typeof val.autoSyncEnabled === 'boolean' ? val.autoSyncEnabled : true;
+          this.shopeeAutoSyncIntervalSec = val.autoSyncIntervalSec || 120;
+          this.shopeeSyncDaysBack = val.syncDaysBack || 7;
+          this.shopeeIncludeUnpaid = Boolean(val.includeUnpaid);
+          this.shopeeAutoDeadline = Boolean(val.autoSetDeadlineFromShipByDate);
         }
       }
     },
@@ -833,6 +1111,124 @@ export default {
         });
       } finally {
         this.testingDrive = false;
+      }
+    },
+    buildShopeePayloadFromForm: function () {
+      return {
+        gasUrl: (this.shopeeGasUrl || '').trim(),
+        apiSecret: (this.shopeeApiSecret || '').trim(),
+        autoSyncEnabled: Boolean(this.shopeeAutoSyncEnabled),
+        autoSyncIntervalSec: Number(this.shopeeAutoSyncIntervalSec) || 120,
+        syncDaysBack: Number(this.shopeeSyncDaysBack) || 7,
+        includeUnpaid: Boolean(this.shopeeIncludeUnpaid),
+        autoSetDeadlineFromShipByDate: Boolean(this.shopeeAutoDeadline)
+      };
+    },
+    saveShopeeConfig: async function () {
+      var payload = this.buildShopeePayloadFromForm();
+      if (payload.gasUrl && !/^https?:\/\//i.test(payload.gasUrl)) {
+        this.$emit('notify', {
+          type: 'error',
+          message: 'URL Web App code.gs harus diawali http:// atau https://.'
+        });
+        return;
+      }
+      this.savingShopeeConfig = true;
+      try {
+        var saved = await ZcpSettingsService.updateShopeeConfig(payload);
+        this.shopeeGasUrl = saved.gasUrl;
+        this.shopeeApiSecret = saved.apiSecret;
+        this.shopeeAutoSyncEnabled = saved.autoSyncEnabled;
+        this.shopeeAutoSyncIntervalSec = saved.autoSyncIntervalSec;
+        this.shopeeSyncDaysBack = saved.syncDaysBack;
+        this.shopeeIncludeUnpaid = saved.includeUnpaid;
+        this.shopeeAutoDeadline = saved.autoSetDeadlineFromShipByDate;
+        this.$emit('shopee-config-updated', saved);
+        this.$emit('notify', {
+          type: 'success',
+          message: 'Konfigurasi integrasi Shopee API berhasil disimpan.'
+        });
+      } catch (err) {
+        this.$emit('notify', {
+          type: 'error',
+          message: (err && err.message) || 'Gagal menyimpan konfigurasi Shopee API.'
+        });
+      } finally {
+        this.savingShopeeConfig = false;
+      }
+    },
+    checkShopeeConnection: async function () {
+      this.checkingShopeeStatus = true;
+      this.shopeeStatusBox = null;
+      try {
+        var cfg = this.buildShopeePayloadFromForm();
+        var st = await ZcpShopeeGatewayService.checkStatus(cfg);
+        var expLabel = st.expiresAt
+          ? new Date(st.expiresAt).toLocaleString('id-ID')
+          : '-';
+        this.shopeeStatusBox = {
+          type: st.authorized ? 'success' : 'error',
+          title: st.authorized
+            ? 'Shopee Terhubung (Shop ID: ' + st.shopId + ')'
+            : 'Shopee Belum Diotorisasi',
+          detail:
+            'Partner API: ' +
+            (st.configured ? 'Terisi' : 'Belum diisi di code.gs') +
+            ' • Token Valid: ' +
+            (st.isAccessTokenValid ? 'Ya (s/d ' + expLabel + ')' : 'Perlu Refresh') +
+            ' • Service Account Firebase: ' +
+            (st.firebaseConfigured ? 'Aktif (' + st.firebaseProjectId + ')' : 'Belum diisi di code.gs') +
+            ' • Trigger 24/7: ' +
+            (st.hasSyncTrigger ? 'Aktif (5 menit)' : 'Belum dipasang')
+        };
+      } catch (err) {
+        this.shopeeStatusBox = {
+          type: 'error',
+          title: 'Gagal Menghubungi code.gs',
+          detail: (err && err.message) || 'Periksa URL Web App code.gs.'
+        };
+      } finally {
+        this.checkingShopeeStatus = false;
+      }
+    },
+    refreshShopeeToken: async function () {
+      this.checkingShopeeStatus = true;
+      try {
+        var cfg = this.buildShopeePayloadFromForm();
+        await ZcpShopeeGatewayService.refreshToken(cfg);
+        await this.checkShopeeConnection();
+        this.$emit('notify', {
+          type: 'success',
+          message: 'Access Token Shopee berhasil diperbarui via code.gs.'
+        });
+      } catch (err) {
+        this.$emit('notify', {
+          type: 'error',
+          message: (err && err.message) || 'Gagal refresh token Shopee.'
+        });
+      } finally {
+        this.checkingShopeeStatus = false;
+      }
+    },
+    openShopeeAuthUrl: async function () {
+      this.checkingShopeeStatus = true;
+      try {
+        var cfg = this.buildShopeePayloadFromForm();
+        var res = await ZcpShopeeGatewayService.getAuthUrl(cfg);
+        if (res && res.authUrl) {
+          window.open(res.authUrl, '_blank', 'noopener,noreferrer');
+          this.$emit('notify', {
+            type: 'info',
+            message: 'Halaman otorisasi Shopee dibuka di tab baru.'
+          });
+        }
+      } catch (err) {
+        this.$emit('notify', {
+          type: 'error',
+          message: (err && err.message) || 'Gagal membuat URL otorisasi Shopee.'
+        });
+      } finally {
+        this.checkingShopeeStatus = false;
       }
     }
   }

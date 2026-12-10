@@ -122,12 +122,17 @@
         :user-role="user.role"
         :has-more="hasMorePesanan"
         :default-page-size="defaultPageSize"
+        :shopee-sync-state="shopeeSyncState"
+        :syncing-shopee="syncingShopee"
+        :shopee-auto-sync-active="Boolean(user.role === 'superadmin' && shopeeConfig.autoSyncEnabled)"
         @notify="addToast"
         @request-confirm="openConfirm"
         @go-master="navigatePage('master-data')"
         @refresh-group-sablon="loadMasterGroupSablon"
         @load-more="loadMorePesanan"
         @request-page-size="onRequestPesananPageSize"
+        @sync-shopee="runShopeeSync({ source: 'manual_pesanan' })"
+        @open-profit-shopee="navigatePage('profit-shopee')"
       ></pesanan-view>
 
       <operasional-view
@@ -268,6 +273,21 @@
         @refresh-tugas-helper="loadMasterTugasHelper"
       ></master-data-view>
 
+      <profit-shopee-view
+        v-else-if="currentPage === 'profit-shopee' && user.role === 'superadmin'"
+        :orders-list="shopeeOrdersForProfit"
+        :produk-list="produkList"
+        :loading="loadingShopeeProfit"
+        :syncing-shopee="syncingShopee"
+        :shopee-sync-state="shopeeSyncState"
+        :default-page-size="defaultPageSize"
+        @notify="addToast"
+        @sync-shopee="runShopeeSync({ source: 'manual_profit', fullSync: false })"
+        @orders-updated="loadShopeeOrdersForProfit"
+        @go-master="navigatePage('master-data')"
+        @go-settings="navigatePage('pengaturan')"
+      ></profit-shopee-view>
+
       <akun-karyawan-view
         v-else-if="currentPage === 'akun-karyawan' && user.role === 'superadmin'"
         :users-list="usersList"
@@ -298,6 +318,9 @@
         :user-profile="user"
         :ai-config="aiConfig"
         :drive-config="driveConfig"
+        :shopee-config="shopeeConfig"
+        :shopee-sync-state="shopeeSyncState"
+        :syncing-shopee="syncingShopee"
         :theme="theme"
         @notify="addToast"
         @toggle-theme="toggleTheme"
@@ -305,6 +328,8 @@
         @settings-updated="onSettingsUpdated"
         @ai-config-updated="onAiConfigUpdated"
         @drive-config-updated="onDriveConfigUpdated"
+        @shopee-config-updated="onShopeeConfigUpdated"
+        @sync-shopee="runShopeeSync({ source: 'manual_settings' })"
       ></pengaturan-view>
 
       <coming-soon-view
@@ -354,6 +379,7 @@ import SablonFormView from './components/SablonFormView.vue';
 import BoronganView from './components/BoronganView.vue';
 import AbsensiView from './components/AbsensiView.vue';
 import MasterDataView from './components/MasterDataView.vue';
+import ProfitShopeeView from './components/ProfitShopeeView.vue';
 import AkunKaryawanView from './components/AkunKaryawanView.vue';
 import ActivityLogView from './components/ActivityLogView.vue';
 import PengaturanView from './components/PengaturanView.vue';
@@ -375,8 +401,10 @@ import { ZcpSablonQueueService } from './services/sablonQueueService.js';
 import { ZcpAttendanceService } from './services/attendanceService.js';
 import { ZcpWorkHoursService } from './services/workHoursService.js';
 import { ZcpHelperTaskService } from './services/helperTaskService.js';
+import { ZcpShopeeGatewayService } from './services/shopeeGatewayService.js';
+import { ZcpShopeeSyncService } from './services/shopeeSyncService.js';
 
-var SUPERADMIN_ONLY_PAGES = ['akun-karyawan', 'log-aktivitas', 'pengaturan'];
+var SUPERADMIN_ONLY_PAGES = ['profit-shopee', 'akun-karyawan', 'log-aktivitas', 'pengaturan'];
 var MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
 var SIDEBAR_COUNTS_TTL_MS = 45 * 1000;
 var VALID_PAGES = [
@@ -388,6 +416,7 @@ var VALID_PAGES = [
   'gaji',
   'absensi',
   'master-data',
+  'profit-shopee',
   'akun-karyawan',
   'log-aktivitas',
   'pengaturan'
@@ -430,6 +459,7 @@ var PAGE_TITLES = {
   'sablon-form': { title: 'Buat Data Sablon', breadcrumb: 'Manajemen Sablon / Buat Sablon' },
   gaji: { title: 'Gaji', breadcrumb: 'Gaji' },
   absensi: { title: 'Absensi', breadcrumb: 'Absensi' },
+  'profit-shopee': { title: 'Profit Shopee', breadcrumb: 'Profit Shopee' },
   'akun-karyawan': { title: 'Akun Karyawan', breadcrumb: 'Akun Karyawan' },
   'log-aktivitas': { title: 'Log Aktivitas', breadcrumb: 'Log Aktivitas' },
   pengaturan: { title: 'Pengaturan', breadcrumb: 'Pengaturan' }
@@ -462,6 +492,7 @@ export default {
     BoronganView: BoronganView,
     AbsensiView: AbsensiView,
     MasterDataView: MasterDataView,
+    ProfitShopeeView: ProfitShopeeView,
     AkunKaryawanView: AkunKaryawanView,
     ActivityLogView: ActivityLogView,
     PengaturanView: PengaturanView,
@@ -493,6 +524,25 @@ export default {
           (ZcpSettingsService && ZcpSettingsService.DEFAULT_DRIVE_ROOT_FOLDER) ||
           'ZCP_STORE_FILES'
       },
+      shopeeConfig: Object.assign(
+        {},
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_SHOPEE_CONFIG) || {
+          gasUrl: '',
+          apiSecret: '',
+          autoSyncEnabled: true,
+          autoSyncIntervalSec: 120,
+          syncDaysBack: 7,
+          includeUnpaid: false,
+          autoSetDeadlineFromShipByDate: false
+        }
+      ),
+      shopeeSyncState: null,
+      shopeeOrdersForProfit: [],
+      loadingShopeeProfit: false,
+      syncingShopee: false,
+      shopeeAutoSyncTimer: null,
+      unsubShopeeSyncState: null,
+      visibilityChangeHandler: null,
       theme: detectInitialTheme(),
       sidebarOpen: false,
       produkList: [],
@@ -1019,7 +1069,7 @@ export default {
         this.checkCurrentWeekAbsensi();
       }
     },
-    loadConfigs: function () {
+    loadConfigs: function (role) {
       var self = this;
       ZcpSettingsService.fetchAiConfig()
         .then(function (aiCfg) {
@@ -1036,6 +1086,147 @@ export default {
         .catch(function () {
           // Abaikan jika aturan Drive config belum terbit atau belum diisi
         });
+
+      if (role === 'superadmin') {
+        ZcpSettingsService.fetchShopeeConfig()
+          .then(function (spCfg) {
+            self.onShopeeConfigUpdated(spCfg);
+          })
+          .catch(function () {});
+
+        if (typeof this.unsubShopeeSyncState === 'function') {
+          this.unsubShopeeSyncState();
+          this.unsubShopeeSyncState = null;
+        }
+        this.unsubShopeeSyncState = ZcpSettingsService.subscribeShopeeSyncState(
+          function (state) {
+            self.shopeeSyncState = state;
+          },
+          function () {}
+        );
+      }
+    },
+    onShopeeConfigUpdated: function (cfg) {
+      var def =
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_SHOPEE_CONFIG) || {};
+      var nextCfg = Object.assign({}, def, cfg || {});
+      this.shopeeConfig = nextCfg;
+      if (ZcpShopeeGatewayService && typeof ZcpShopeeGatewayService.setConfig === 'function') {
+        ZcpShopeeGatewayService.setConfig(nextCfg);
+      }
+      this.setupShopeeAutoSyncTimer();
+    },
+    stopShopeeAutoSyncTimer: function () {
+      if (this.shopeeAutoSyncTimer) {
+        clearInterval(this.shopeeAutoSyncTimer);
+        this.shopeeAutoSyncTimer = null;
+      }
+      if (this.visibilityChangeHandler && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', this.visibilityChangeHandler);
+        this.visibilityChangeHandler = null;
+      }
+    },
+    setupShopeeAutoSyncTimer: function () {
+      this.stopShopeeAutoSyncTimer();
+      if (!this.user || this.user.role !== 'superadmin') return;
+      if (!this.shopeeConfig || !this.shopeeConfig.autoSyncEnabled) return;
+
+      var self = this;
+      var intervalMs = Math.max(60, Number(this.shopeeConfig.autoSyncIntervalSec) || 120) * 1000;
+
+      this.shopeeAutoSyncTimer = setInterval(function () {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (!self.user || self.user.role !== 'superadmin') return;
+        self.runShopeeSync({ source: 'auto_poll', silent: true });
+      }, intervalMs);
+
+      if (typeof document !== 'undefined') {
+        this.visibilityChangeHandler = function () {
+          if (!document.hidden && self.user && self.user.role === 'superadmin') {
+            var lastAt =
+              self.shopeeSyncState && self.shopeeSyncState.lastSyncTimeSec
+                ? Number(self.shopeeSyncState.lastSyncTimeSec) * 1000
+                : 0;
+            if (!lastAt || Date.now() - lastAt > 60000) {
+              self.runShopeeSync({ source: 'auto_poll', silent: true });
+            }
+          }
+        };
+        document.addEventListener('visibilitychange', this.visibilityChangeHandler);
+      }
+    },
+    loadShopeeOrdersForProfit: async function () {
+      if (!this.user || this.user.role !== 'superadmin') return;
+      this.loadingShopeeProfit = true;
+      try {
+        this.shopeeOrdersForProfit = await ZcpPesananService.fetchShopeeOrdersForProfit(500);
+      } catch (err) {
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat laporan Profit Shopee: ' + ((err && err.message) || 'Akses ditolak')
+        });
+      } finally {
+        this.loadingShopeeProfit = false;
+      }
+    },
+    runShopeeSync: async function (opts) {
+      if (!this.user || this.user.role !== 'superadmin') return;
+      if (this.syncingShopee) return;
+      var o = opts && typeof opts === 'object' ? opts : {};
+      var silent = Boolean(o.silent);
+      this.syncingShopee = true;
+      try {
+        var res = await ZcpShopeeSyncService.syncShopeeOrders({
+          source: o.source || 'manual_web',
+          fullSync: Boolean(o.fullSync),
+          daysBack: o.daysBack || this.shopeeConfig.syncDaysBack,
+          includeUnpaid: this.shopeeConfig.includeUnpaid,
+          autoSetDeadlineFromShipByDate: this.shopeeConfig.autoSetDeadlineFromShipByDate,
+          shopeeConfig: this.shopeeConfig
+        });
+
+        if (res && !res.skipped) {
+          if (res.mastersCreated || res.templatesCreated) {
+            this.loadMasterProduk(true);
+            this.loadMasterExpedisi(true);
+            this.loadMasterAsalPesanan(true);
+            this.loadMasterStatusShopee(true);
+          }
+          if (res.createdCount || res.updatedCount) {
+            this.refreshSidebarCounts(true);
+            if (this.currentPage === 'profit-shopee') {
+              this.loadShopeeOrdersForProfit();
+            }
+          }
+          if (!silent) {
+            this.addToast({
+              type: 'success',
+              message:
+                'Sync Shopee selesai: ' +
+                (res.createdCount || 0) +
+                ' pesanan baru, ' +
+                (res.updatedCount || 0) +
+                ' diperbarui' +
+                (res.mastersCreated || res.templatesCreated
+                  ? ' (' +
+                    (res.mastersCreated || 0) +
+                    ' master baru, ' +
+                    (res.templatesCreated || 0) +
+                    ' template baru).'
+                  : '.')
+            });
+          }
+        }
+      } catch (err) {
+        if (!silent) {
+          this.addToast({
+            type: 'error',
+            message: (err && err.message) || 'Sinkronisasi Shopee gagal.'
+          });
+        }
+      } finally {
+        this.syncingShopee = false;
+      }
     },
     refreshSidebarCounts: async function (force) {
       if (!this.user || !ZcpStatsService) return;
@@ -1188,6 +1379,12 @@ export default {
         this.loadMasterTugasHelper(false);
         this.pesananLimit = 300;
         this.subscribePesananList({});
+        return;
+      }
+
+      if (pageKey === 'profit-shopee') {
+        this.loadMasterProduk(false);
+        this.loadShopeeOrdersForProfit();
         return;
       }
 
@@ -1729,6 +1926,11 @@ export default {
       this.loadingMoreLogs = false;
     },
     cleanupMasterSubscriptions: function () {
+      this.stopShopeeAutoSyncTimer();
+      if (typeof this.unsubShopeeSyncState === 'function') {
+        this.unsubShopeeSyncState();
+        this.unsubShopeeSyncState = null;
+      }
       if (typeof this.unsubSettings === 'function') {
         this.unsubSettings();
         this.unsubSettings = null;
@@ -1795,6 +1997,10 @@ export default {
       if (ZcpDriveService && typeof ZcpDriveService.setConfig === 'function') {
         ZcpDriveService.setConfig(null);
       }
+      this.shopeeOrdersForProfit = [];
+      this.shopeeSyncState = null;
+      this.loadingShopeeProfit = false;
+      this.syncingShopee = false;
     },
     requestLogout: function () {
       var self = this;

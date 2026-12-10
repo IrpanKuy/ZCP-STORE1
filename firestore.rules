@@ -60,6 +60,16 @@ service cloud.firestore {
               )
               || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anggapSablonSelesai', 'updatedAt'])
               || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statusShopeeId', 'namaStatusShopee', 'updatedAt'])
+              || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'statusShopeeId',
+                'namaStatusShopee',
+                'shopeeOrderStatus',
+                'shopeeUpdateTime',
+                'shopeeFinancial',
+                'profitSummary',
+                'shopeeSyncedAt',
+                'updatedAt'
+              ])
             )
           );
     }
@@ -143,9 +153,23 @@ service cloud.firestore {
       allow create, update, delete: if isSuperAdmin();
     }
 
+    // Konfigurasi Shopee API & Auto-Sync (hanya Superadmin)
+    match /app_settings/shopee_config {
+      allow read, create, update, delete: if isSuperAdmin();
+    }
+
+    // Status & Cursor Sinkronisasi Shopee (hanya Superadmin)
+    match /app_settings/shopee_sync_state {
+      allow read, create, update, delete: if isSuperAdmin();
+    }
+
     // Koleksi Pengaturan Aplikasi umum (hanya Superadmin yang boleh mengubah)
     match /app_settings/{settingId} {
-      allow read: if settingId != 'ai_config' && settingId != 'drive_config' && isActiveUser();
+      allow read: if settingId != 'ai_config'
+        && settingId != 'drive_config'
+        && settingId != 'shopee_config'
+        && settingId != 'shopee_sync_state'
+        && isActiveUser();
       allow create, update, delete: if isSuperAdmin();
     }
 

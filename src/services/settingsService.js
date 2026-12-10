@@ -1,17 +1,28 @@
 /**
  * Service Firestore untuk Pengaturan Aplikasi (Default Pagination, dll.)
  */
-import { ZcpFirebase } from '../firebase-config.js';
+import { ZcpFirebase, GAS_URL } from '../firebase-config.js';
 import { ZcpActivityLogService } from './activityLogService.js';
 
 var SETTINGS_COLLECTION = 'app_settings';
 var GENERAL_DOC_ID = 'general';
 var AI_CONFIG_DOC_ID = 'ai_config';
 var DRIVE_CONFIG_DOC_ID = 'drive_config';
+var SHOPEE_CONFIG_DOC_ID = 'shopee_config';
+var SHOPEE_SYNC_STATE_DOC_ID = 'shopee_sync_state';
 var DEFAULT_GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 var DEFAULT_DRIVE_ROOT_FOLDER = 'ZCP_STORE_FILES';
 var ALLOWED_PAGE_SIZES = [10, 20, 50, 'all'];
+var DEFAULT_SHOPEE_CONFIG = {
+  gasUrl: GAS_URL || '',
+  apiSecret: '',
+  autoSyncEnabled: true,
+  autoSyncIntervalSec: 120,
+  syncDaysBack: 7,
+  includeUnpaid: false,
+  autoSetDeadlineFromShipByDate: false
+};
 
 function extractDriveFolderId(raw) {
   var val = typeof raw === 'string' ? raw.trim() : '';
@@ -49,6 +60,7 @@ export const ZcpSettingsService = {
   ALLOWED_PAGE_SIZES: ALLOWED_PAGE_SIZES,
   DEFAULT_GEMINI_URL: DEFAULT_GEMINI_URL,
   DEFAULT_DRIVE_ROOT_FOLDER: DEFAULT_DRIVE_ROOT_FOLDER,
+  DEFAULT_SHOPEE_CONFIG: Object.assign({}, DEFAULT_SHOPEE_CONFIG),
   normalizePageSize: normalizePageSize,
   normalizeShowCompletedInOperasional: normalizeShowCompletedInOperasional,
   extractDriveFolderId: extractDriveFolderId,
@@ -271,6 +283,145 @@ export const ZcpSettingsService = {
       rootFolderId: rootFolderId,
       rootFolderName: rootFolderName
     };
+  },
+
+  fetchShopeeConfig: async function () {
+    var db = getDbOrThrow();
+    var doc = await db.collection(SETTINGS_COLLECTION).doc(SHOPEE_CONFIG_DOC_ID).get();
+    var data = doc.exists ? doc.data() || {} : {};
+    var intervalSec = Number(data.autoSyncIntervalSec);
+    if ([60, 120, 300].indexOf(intervalSec) === -1) intervalSec = 120;
+    var daysBack = Number(data.syncDaysBack);
+    if (!isFinite(daysBack) || daysBack < 1 || daysBack > 15) daysBack = 7;
+
+    return {
+      gasUrl:
+        typeof data.gasUrl === 'string' && data.gasUrl.trim()
+          ? data.gasUrl.trim()
+          : DEFAULT_SHOPEE_CONFIG.gasUrl,
+      apiSecret: typeof data.apiSecret === 'string' ? data.apiSecret.trim() : '',
+      autoSyncEnabled:
+        typeof data.autoSyncEnabled === 'boolean'
+          ? data.autoSyncEnabled
+          : DEFAULT_SHOPEE_CONFIG.autoSyncEnabled,
+      autoSyncIntervalSec: intervalSec,
+      syncDaysBack: daysBack,
+      includeUnpaid: Boolean(data.includeUnpaid),
+      autoSetDeadlineFromShipByDate: Boolean(data.autoSetDeadlineFromShipByDate)
+    };
+  },
+
+  updateShopeeConfig: async function (payload) {
+    var db = getDbOrThrow();
+    var p = payload && typeof payload === 'object' ? payload : {};
+    var gasUrl =
+      typeof p.gasUrl === 'string' && p.gasUrl.trim()
+        ? p.gasUrl.trim()
+        : DEFAULT_SHOPEE_CONFIG.gasUrl;
+    var apiSecret = typeof p.apiSecret === 'string' ? p.apiSecret.trim() : '';
+    var autoSyncEnabled = Boolean(p.autoSyncEnabled);
+    var intervalSec = Number(p.autoSyncIntervalSec);
+    if ([60, 120, 300].indexOf(intervalSec) === -1) intervalSec = 120;
+    var syncDaysBack = Math.min(15, Math.max(1, Number(p.syncDaysBack) || 7));
+    var includeUnpaid = Boolean(p.includeUnpaid);
+    var autoSetDeadlineFromShipByDate = Boolean(p.autoSetDeadlineFromShipByDate);
+
+    var actor =
+      (ZcpActivityLogService && ZcpActivityLogService.getCurrentActor()) || {};
+
+    await db
+      .collection(SETTINGS_COLLECTION)
+      .doc(SHOPEE_CONFIG_DOC_ID)
+      .set(
+        {
+          gasUrl: gasUrl,
+          apiSecret: apiSecret,
+          autoSyncEnabled: autoSyncEnabled,
+          autoSyncIntervalSec: intervalSec,
+          syncDaysBack: syncDaysBack,
+          includeUnpaid: includeUnpaid,
+          autoSetDeadlineFromShipByDate: autoSetDeadlineFromShipByDate,
+          updatedByUid: actor.uid || '',
+          updatedByName: actor.nama || actor.email || 'Superadmin',
+          updatedAt: ZcpFirebase.serverTimestamp()
+        },
+        { merge: true }
+      );
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'UPDATE',
+        module: 'Pengaturan',
+        targetName: 'Konfigurasi Shopee API',
+        details:
+          'Auto-Sync: ' +
+          (autoSyncEnabled ? 'Aktif (' + intervalSec + 's)' : 'Nonaktif') +
+          ' • Tarik ' +
+          syncDaysBack +
+          ' hari • UNPAID: ' +
+          (includeUnpaid ? 'Ikut' : 'Abaikan')
+      });
+    }
+
+    return {
+      gasUrl: gasUrl,
+      apiSecret: apiSecret,
+      autoSyncEnabled: autoSyncEnabled,
+      autoSyncIntervalSec: intervalSec,
+      syncDaysBack: syncDaysBack,
+      includeUnpaid: includeUnpaid,
+      autoSetDeadlineFromShipByDate: autoSetDeadlineFromShipByDate
+    };
+  },
+
+  fetchShopeeSyncState: async function () {
+    var db = getDbOrThrow();
+    var doc = await db.collection(SETTINGS_COLLECTION).doc(SHOPEE_SYNC_STATE_DOC_ID).get();
+    var data = doc.exists ? doc.data() || {} : {};
+    return {
+      lastSyncTimeSec: Number(data.lastSyncTimeSec) || 0,
+      lastSyncAt: data.lastSyncAt || null,
+      lastSyncSummary: data.lastSyncSummary || '',
+      lastError: data.lastError || '',
+      lastSyncSource: data.lastSyncSource || '',
+      syncingLockUntil: Number(data.syncingLockUntil) || 0
+    };
+  },
+
+  subscribeShopeeSyncState: function (onData, onError) {
+    var db = getDbOrThrow();
+    return db
+      .collection(SETTINGS_COLLECTION)
+      .doc(SHOPEE_SYNC_STATE_DOC_ID)
+      .onSnapshot(
+        function (doc) {
+          var data = doc.exists ? doc.data() || {} : {};
+          onData({
+            lastSyncTimeSec: Number(data.lastSyncTimeSec) || 0,
+            lastSyncAt: data.lastSyncAt || null,
+            lastSyncSummary: data.lastSyncSummary || '',
+            lastError: data.lastError || '',
+            lastSyncSource: data.lastSyncSource || '',
+            syncingLockUntil: Number(data.syncingLockUntil) || 0
+          });
+        },
+        function (error) {
+          if (typeof onError === 'function') {
+            onError(error);
+          }
+        }
+      );
+  },
+
+  updateShopeeSyncState: async function (patch) {
+    var db = getDbOrThrow();
+    var data = Object.assign({}, patch || {}, {
+      updatedAt: ZcpFirebase.serverTimestamp()
+    });
+    await db
+      .collection(SETTINGS_COLLECTION)
+      .doc(SHOPEE_SYNC_STATE_DOC_ID)
+      .set(data, { merge: true });
   }
 };
 
