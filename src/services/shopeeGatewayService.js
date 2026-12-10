@@ -114,6 +114,12 @@ export const ZcpShopeeGatewayService = {
       { orderSnList: Array.isArray(orderSnList) ? orderSnList : [] },
       overrideConfig
     );
+  },
+  fetchCatalog: function (options, overrideConfig) {
+    return postToGas('shopeeFetchCatalog', options || {}, overrideConfig);
+  },
+  exportCatalogToFirestore: function (options, overrideConfig) {
+    return postToGas('shopeeExportCatalogToFirestore', options || {}, overrideConfig);
   }
 };
 

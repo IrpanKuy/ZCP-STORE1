@@ -181,20 +181,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Master Data Produk (namaProduk + array namaSisi minimal 1 item + templateSisi opsional)
+    // Master Data Produk (namaProduk + array namaSisi & templateSisi opsional saat tanpa sisi)
     match /master_produk/{produkId} {
       allow read, delete: if isActiveUser();
       allow create, update: if isActiveUser()
         && isNonEmptyString(request.resource.data.namaProduk)
         && request.resource.data.namaSisi is list
-        && request.resource.data.namaSisi.size() > 0
-        && request.resource.data.namaSisi.size() <= 50
+        && request.resource.data.namaSisi.size() >= 0
+        && request.resource.data.namaSisi.size() <= 200
         && (
           !('templateSisi' in request.resource.data)
           || (
             request.resource.data.templateSisi is list
-            && request.resource.data.templateSisi.size() > 0
-            && request.resource.data.templateSisi.size() <= 50
+            && request.resource.data.templateSisi.size() >= 0
+            && request.resource.data.templateSisi.size() <= 200
           )
         );
     }

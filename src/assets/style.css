@@ -5742,3 +5742,1844 @@ textarea {
   font-size: 15px;
   font-weight: 800;
 }
+
+/* =========================================================
+   Master Produk Foto, Variant Group & Import Katalog Shopee
+   ========================================================= */
+.produk-thumb-sm {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+  background: var(--bg-surface-2);
+}
+
+.produk-thumb-md {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+  background: var(--bg-surface-2);
+}
+
+.variant-group-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.catalog-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.catalog-import-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  transition: border-color 0.15s ease;
+}
+
+.catalog-import-card.is-selected {
+  border-color: var(--accent-info);
+  background: var(--bg-surface-2);
+}
+
+.catalog-import-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.catalog-variant-mini-list {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catalog-variant-mini-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) auto minmax(180px, 1.4fr);
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+}
+
+@media (max-width: 768px) {
+  .catalog-variant-mini-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   Master Produk Dedicated Form Page (Shopee Seller Centre UX)
+   ========================================================= */
+.produk-form-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 24px;
+}
+
+.produk-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.produk-form-card {
+  overflow: visible;
+}
+
+.produk-form-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface-2);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.produk-form-collapsible-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 20px;
+  border: none;
+  background: var(--bg-surface-2);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background-color 0.15s ease;
+}
+
+.produk-form-collapsible-head:hover {
+  background: var(--bg-hover);
+}
+
+.produk-form-card-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.produk-form-card-title h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.produk-form-card-title p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.produk-form-step-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-info-soft);
+  color: var(--accent-info);
+  flex-shrink: 0;
+}
+
+.produk-form-step-icon.is-shopee {
+  background: rgba(249, 115, 22, 0.14);
+  color: #ea580c;
+}
+
+[data-theme="dark"] .produk-form-step-icon.is-shopee {
+  color: #fb923c;
+  background: rgba(249, 115, 22, 0.22);
+}
+
+.produk-form-card-body {
+  padding: 20px;
+}
+
+/* Galeri Foto Produk ala Shopee */
+.shopee-gallery-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.shopee-gallery-tile {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  overflow: hidden;
+  background: var(--bg-surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.shopee-gallery-tile:hover {
+  border-color: var(--accent-info);
+  transform: translateY(-1px);
+}
+
+.shopee-gallery-tile.is-main {
+  border-color: #ea580c;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.18);
+}
+
+.shopee-gallery-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shopee-gallery-main-badge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  background: rgba(234, 88, 12, 0.92);
+  color: #ffffff;
+}
+
+.shopee-gallery-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 3px;
+  opacity: 0.92;
+}
+
+.shopee-gallery-action-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(15, 23, 42, 0.72);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease;
+}
+
+.shopee-gallery-action-btn:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.92);
+}
+
+.shopee-gallery-action-btn.is-danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.92);
+}
+
+.shopee-gallery-empty-slot {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.shopee-gallery-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.shopee-gallery-add-row .form-control {
+  flex: 1;
+  min-width: 220px;
+}
+
+/* Builder Variasi 1 & 2 ala Shopee Seller Centre */
+.shopee-var-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.shopee-var-group-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shopee-var-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.shopee-var-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--accent-info-soft);
+  color: var(--accent-info);
+}
+
+.shopee-var-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.shopee-var-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding-top: 9px;
+}
+
+.shopee-var-field {
+  min-width: 0;
+}
+
+.shopee-var-options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.shopee-var-option-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shopee-var-option-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shopee-var-photo-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.shopee-var-photo-btn:hover:not(:disabled),
+.shopee-var-photo-btn.is-open {
+  border-color: var(--accent-info);
+  color: var(--accent-info);
+  border-style: solid;
+}
+
+.shopee-var-photo-btn.has-photo {
+  border-style: solid;
+  border-color: var(--accent-success);
+}
+
+.shopee-var-photo-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shopee-var-option-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.shopee-var-option-del {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.shopee-var-option-del:hover:not(:disabled) {
+  color: var(--accent-danger);
+}
+
+.shopee-var-photo-popover {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.shopee-var-add-opt-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--accent-info);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shopee-var-add-opt-btn:hover:not(:disabled) {
+  border-color: var(--accent-info);
+  background: var(--accent-info-soft);
+}
+
+.shopee-var-add-second-wrap {
+  display: flex;
+}
+
+.shopee-var-add-second-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--border-strong);
+  background: transparent;
+  color: var(--accent-info);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.shopee-var-add-second-btn:hover:not(:disabled) {
+  border-color: var(--accent-info);
+  background: var(--accent-info-soft);
+}
+
+/* Header & Bulk Apply Bar */
+.shopee-matrix-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.shopee-bulk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-2);
+}
+
+.shopee-bulk-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.shopee-bulk-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shopee-bulk-select {
+  min-width: 170px;
+  max-width: 220px;
+}
+
+.shopee-bulk-hpp {
+  width: 145px;
+}
+
+.shopee-bulk-sisi-select {
+  min-width: 165px;
+  max-width: 195px;
+}
+
+.shopee-bulk-sides-input {
+  flex: 1;
+  min-width: 210px;
+}
+
+/* Variation Matrix Table */
+.shopee-matrix-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.shopee-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.shopee-matrix-table thead th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.shopee-matrix-table tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.shopee-matrix-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.shopee-matrix-table tbody tr.is-bulk-highlight td {
+  background: var(--accent-info-soft);
+}
+
+.shopee-matrix-var1-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.shopee-matrix-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+  background: var(--bg-surface-2);
+}
+
+.shopee-matrix-thumb-placeholder {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.shopee-matrix-var-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.shopee-matrix-var2-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.shopee-matrix-input {
+  min-height: 34px;
+  padding: 5px 9px;
+  font-size: 12.5px;
+}
+
+.shopee-matrix-hpp-wrap {
+  max-width: 150px;
+}
+
+.shopee-matrix-hpp-wrap .input-prefix-label {
+  font-size: 12px;
+  padding: 0 8px;
+}
+
+.shopee-matrix-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.shopee-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.shopee-meta-chip.is-price {
+  background: rgba(249, 115, 22, 0.12);
+  border-color: rgba(249, 115, 22, 0.28);
+  color: #ea580c;
+}
+
+[data-theme="dark"] .shopee-meta-chip.is-price {
+  color: #fb923c;
+}
+
+.shopee-meta-chip.is-model {
+  background: var(--accent-info-soft);
+  border-color: rgba(37, 99, 235, 0.28);
+  color: var(--accent-info);
+}
+
+.shopee-meta-chip-x {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.shopee-matrix-kw-input {
+  margin-top: 5px;
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  background: var(--bg-surface-2);
+}
+
+/* Inline Dynamic Side Chips in Matrix */
+.shopee-side-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shopee-side-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.shopee-side-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  border: 1px solid var(--chip-border);
+}
+
+.shopee-side-chip-del {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 1px;
+}
+
+.shopee-side-chip-del:hover:not(:disabled) {
+  color: var(--accent-danger);
+}
+
+.shopee-side-add-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.shopee-side-input {
+  flex: 1;
+  min-width: 130px;
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.shopee-side-add-btn {
+  min-height: 30px;
+  padding: 0 8px;
+}
+
+.shopee-matrix-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* Sticky Bottom Action Bar */
+.produk-form-sticky-footer {
+  position: sticky;
+  bottom: 12px;
+  z-index: 25;
+  padding: 13px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-elevated);
+}
+
+.produk-form-sticky-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Master Produk Panel Gallery & Detail Modal Enhancements */
+.produk-thumb-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.produk-thumb-count {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  border: 1px solid var(--bg-surface);
+  line-height: 1.3;
+}
+
+.catalog-export-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--accent-info-soft);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.detail-gallery-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-gallery-thumb-btn {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-color);
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--bg-surface-2);
+  transition: border-color 0.15s ease;
+}
+
+.detail-gallery-thumb-btn.is-active {
+  border-color: var(--accent-info);
+}
+
+.detail-gallery-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.detail-gallery-main-dot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-align: center;
+  background: rgba(234, 88, 12, 0.9);
+  color: #ffffff;
+  padding: 1px 0;
+}
+
+.detail-var-group-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-variant-option-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.detail-variant-option-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.catalog-mini-gallery {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.catalog-mini-gallery-img {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+}
+
+.catalog-vg-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+@media (max-width: 768px) {
+  .produk-form-card-head,
+  .produk-form-collapsible-head,
+  .produk-form-card-body {
+    padding: 14px;
+  }
+
+  .shopee-var-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .shopee-var-label {
+    padding-top: 0;
+  }
+
+  .shopee-var-options-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shopee-bulk-select,
+  .shopee-bulk-hpp,
+  .shopee-bulk-sisi-select,
+  .shopee-bulk-sides-input {
+    width: 100%;
+    max-width: none;
+  }
+
+  .produk-form-sticky-footer {
+    padding: 12px 14px;
+    bottom: 8px;
+  }
+}
+
+/* =========================================================
+   Shopee Seller Centre Order UI (Pesanan & Operasional)
+   Light & Dark Mode + Responsive
+   ========================================================= */
+:root {
+  --shopee-accent: #ee4d2d;
+  --shopee-accent-hover: #d73211;
+  --shopee-accent-soft: rgba(238, 77, 45, 0.1);
+  --shopee-accent-border: rgba(238, 77, 45, 0.28);
+  --shopee-card-header-bg: #fafafa;
+}
+
+[data-theme="dark"] {
+  --shopee-accent: #ff6542;
+  --shopee-accent-hover: #ff7c5e;
+  --shopee-accent-soft: rgba(255, 101, 66, 0.16);
+  --shopee-accent-border: rgba(255, 101, 66, 0.35);
+  --shopee-card-header-bg: #1e222a;
+}
+
+/* Status Tabs Bar (Shopee Seller Centre Style) */
+.shopee-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shopee-tabs-bar::-webkit-scrollbar {
+  height: 4px;
+}
+
+.shopee-tabs-bar::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.shopee-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 13px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.shopee-tab-btn::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  transition: background-color 0.18s ease;
+}
+
+.shopee-tab-btn:hover {
+  color: var(--shopee-accent);
+  background: var(--bg-hover);
+}
+
+.shopee-tab-btn.active {
+  color: var(--shopee-accent);
+  font-weight: 700;
+}
+
+.shopee-tab-btn.active::after {
+  background: var(--shopee-accent);
+}
+
+.shopee-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+.shopee-tab-btn.active .shopee-tab-count {
+  background: var(--shopee-accent-soft);
+  color: var(--shopee-accent);
+  border-color: var(--shopee-accent-border);
+}
+
+/* Filter & Search Toolbar */
+.shopee-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.shopee-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shopee-search-input-wrap {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+}
+
+.shopee-search-input-wrap .form-control {
+  min-height: 38px;
+  padding: 7px 38px 7px 38px;
+  font-size: 13.5px;
+}
+
+.shopee-search-input-wrap .form-control:focus {
+  border-color: var(--shopee-accent);
+  box-shadow: 0 0 0 3px var(--shopee-accent-soft);
+}
+
+.shopee-filter-selects {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shopee-filter-selects .filter-select {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.shopee-server-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--shopee-accent-soft);
+  color: var(--shopee-accent);
+  border: 1px solid var(--shopee-accent-border);
+  white-space: nowrap;
+}
+
+.shopee-server-indicator .spinner-sm {
+  width: 13px;
+  height: 13px;
+  border-color: var(--shopee-accent-border);
+  border-top-color: var(--shopee-accent);
+}
+
+.shopee-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--shopee-accent-border);
+  background: var(--shopee-accent-soft);
+  color: var(--shopee-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.shopee-reset-btn:hover {
+  background: var(--shopee-accent);
+  color: #ffffff;
+}
+
+/* Desktop List Column Header */
+.shopee-list-header {
+  display: grid;
+  grid-template-columns: minmax(0, 2.6fr) minmax(135px, 0.95fr) minmax(195px, 1.25fr) minmax(135px, 0.85fr);
+  gap: 14px;
+  align-items: center;
+  padding: 11px 18px;
+  margin: 14px 20px 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Orders Feed Container */
+.shopee-orders-container {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 20px 20px;
+}
+
+/* Order Card */
+.shopee-order-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.shopee-order-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.shopee-order-card.is-selected {
+  border-color: var(--accent-info);
+  box-shadow: 0 0 0 2px var(--accent-info-soft);
+}
+
+.shopee-order-card.is-overdue {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.shopee-order-card.is-done {
+  border: 1.5px solid var(--accent-success);
+  background: rgba(22, 163, 74, 0.025);
+}
+
+[data-theme="dark"] .shopee-order-card.is-done {
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(74, 222, 128, 0.04);
+}
+
+/* Card Header Strip */
+.shopee-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--shopee-card-header-bg);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.shopee-order-card.is-done .shopee-card-header {
+  background: rgba(22, 163, 74, 0.06);
+}
+
+[data-theme="dark"] .shopee-order-card.is-done .shopee-card-header {
+  background: rgba(74, 222, 128, 0.08);
+}
+
+.shopee-card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.shopee-card-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.shopee-buyer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.shopee-buyer-chip .material-symbols-rounded {
+  font-size: 18px;
+  color: var(--shopee-accent);
+}
+
+.shopee-buyer-username {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.shopee-order-sn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.shopee-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.shopee-copy-btn:hover {
+  background: var(--shopee-accent-soft);
+  color: var(--shopee-accent);
+}
+
+/* Status Pill Variants */
+.shopee-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.shopee-status-pill.is-perlu-dikirim {
+  background: var(--shopee-accent-soft);
+  color: var(--shopee-accent);
+  border-color: var(--shopee-accent-border);
+}
+
+.shopee-status-pill.is-diproses {
+  background: var(--accent-warning-soft);
+  color: var(--accent-warning);
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+.shopee-status-pill.is-dikirim {
+  background: var(--accent-info-soft);
+  color: var(--accent-info);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.shopee-status-pill.is-selesai {
+  background: var(--accent-success-soft);
+  color: var(--accent-success);
+  border-color: rgba(22, 163, 74, 0.28);
+}
+
+.shopee-status-pill.is-dibatalkan {
+  background: var(--accent-danger-soft);
+  color: var(--accent-danger);
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+.shopee-status-pill.is-default {
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  border-color: var(--chip-border);
+}
+
+/* Card Body — Pesanan 4-Col Desktop Grid */
+.shopee-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2.6fr) minmax(135px, 0.95fr) minmax(195px, 1.25fr) minmax(135px, 0.85fr);
+  gap: 14px;
+  padding: 14px 16px;
+  align-items: start;
+}
+
+/* Card Body — Operasional Top Showcase Strip */
+.shopee-card-body-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.shopee-col-produk {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shopee-col-total {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding-left: 12px;
+  border-left: 1px dashed var(--border-color);
+}
+
+.shopee-col-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding-left: 12px;
+  border-left: 1px dashed var(--border-color);
+  min-width: 0;
+}
+
+.shopee-col-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  padding-left: 12px;
+  border-left: 1px dashed var(--border-color);
+}
+
+/* Item List & Product Rows */
+.shopee-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shopee-item-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.shopee-item-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.shopee-item-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-2);
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  position: relative;
+  padding: 0;
+}
+
+.shopee-item-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shopee-item-thumb.is-clickable {
+  cursor: zoom-in;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.shopee-item-thumb.is-clickable:hover {
+  border-color: var(--shopee-accent);
+  transform: scale(1.03);
+}
+
+.shopee-item-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shopee-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.shopee-item-variant-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.shopee-attr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.shopee-item-sku {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.shopee-item-side-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.shopee-item-no-side-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+}
+
+.shopee-item-qty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.shopee-item-price {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Order Extras (File Design & Catatan) */
+.shopee-order-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.shopee-order-note-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--accent-warning-soft);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.shopee-order-note-box .material-symbols-rounded {
+  font-size: 15px;
+  color: var(--accent-warning);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Total & Carrier Columns */
+.shopee-total-amount {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--shopee-accent);
+  line-height: 1.25;
+}
+
+.shopee-total-pcs {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.shopee-carrier-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--chip-text);
+  max-width: 100%;
+}
+
+.shopee-package-no {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-all;
+}
+
+/* Operasional Bottom Preserved Sablon Section */
+.ops-sablon-section {
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-surface-2);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shopee-order-card.is-done .ops-sablon-section {
+  background: rgba(22, 163, 74, 0.03);
+}
+
+[data-theme="dark"] .shopee-order-card.is-done .ops-sablon-section {
+  background: rgba(74, 222, 128, 0.05);
+}
+
+/* Skeleton Loader */
+.shopee-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px 20px;
+}
+
+.shopee-skeleton-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shopee-skeleton-bar {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--bg-surface-2) 25%, var(--bg-hover) 50%, var(--bg-surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shopeeShimmer 1.35s infinite linear;
+}
+
+@keyframes shopeeShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Image Preview Lightbox */
+.shopee-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  backdrop-filter: blur(3px);
+}
+
+.shopee-lightbox-card {
+  position: relative;
+  max-width: 92vw;
+  max-height: 90vh;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-elevated);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.shopee-lightbox-img {
+  max-width: min(760px, 84vw);
+  max-height: 74vh;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+  background: var(--bg-surface-2);
+  display: block;
+}
+
+.shopee-lightbox-caption {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+  max-width: 100%;
+}
+
+.shopee-lightbox-close {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+}
+
+.shopee-lightbox-close:hover {
+  background: var(--shopee-accent);
+  color: #ffffff;
+  border-color: var(--shopee-accent);
+}
+
+/* Order Detail Modal Sections */
+.shopee-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.shopee-detail-section {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shopee-detail-section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.shopee-detail-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.shopee-detail-kv strong {
+  color: var(--text-primary);
+  text-align: right;
+}
+
+/* Responsive Breakpoints for Shopee Order UI */
+@media (max-width: 1080px) {
+  .shopee-list-header {
+    display: none;
+  }
+
+  .shopee-card-body {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .shopee-col-produk {
+    grid-column: 1 / -1;
+  }
+
+  .shopee-col-total {
+    padding-left: 0;
+    border-left: none;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-color);
+  }
+
+  .shopee-col-status {
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-color);
+  }
+
+  .shopee-col-actions {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: none;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-color);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
+@media (max-width: 768px) {
+  .shopee-tabs-bar {
+    padding: 0 10px;
+  }
+
+  .shopee-tab-btn {
+    padding: 11px 12px;
+    font-size: 13px;
+  }
+
+  .shopee-filter-bar {
+    padding: 12px 14px;
+  }
+
+  .shopee-orders-container,
+  .shopee-skeleton-list {
+    padding: 12px 14px 16px;
+  }
+
+  .shopee-card-header {
+    padding: 10px 12px;
+  }
+
+  .shopee-card-body,
+  .shopee-card-body-ops,
+  .ops-sablon-section {
+    padding: 12px;
+  }
+
+  .shopee-card-body {
+    grid-template-columns: 1fr;
+  }
+
+  .shopee-col-status {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .shopee-item-thumb {
+    width: 54px;
+    height: 54px;
+  }
+
+  .shopee-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}

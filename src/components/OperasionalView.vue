@@ -138,71 +138,18 @@
     </div>
   </div>
 
+  <!-- Main Operasional Card -->
   <div class="card">
+    <!-- Header Judul & Aksi Seleksi Massal -->
     <div class="panel-toolbar">
       <div class="panel-heading">
         <h2>Jadwal &amp; Progres Operasional</h2>
-        <p>Pantau deadline, progres sablon tiap sisi, serta atur kontribusi karyawan sebelum menyelesaikan pesanan.</p>
+        <p>Pantau deadline, detail produk, progres sablon tiap sisi, serta atur kontribusi karyawan sebelum menyelesaikan pesanan.</p>
       </div>
 
       <div class="panel-actions">
-        <div class="search-box">
-          <span class="material-symbols-rounded input-icon">search</span>
-          <input
-            v-model="searchQuery"
-            type="text"
-            class="form-control"
-            placeholder="Cari pemesan, produk, asal..."
-            aria-label="Cari operasional"
-          />
-          <button
-            v-if="searchQuery"
-            type="button"
-            class="input-action-btn"
-            aria-label="Hapus pencarian"
-            @click="searchQuery = ''"
-          >
-            <span class="material-symbols-rounded" style="font-size: 18px;">close</span>
-          </button>
-        </div>
-
-        <select v-model="statusFilter" class="filter-select" aria-label="Filter operasional">
-          <option value="all">Semua Pesanan</option>
-          <option value="active">Belum Selesai</option>
-          <option value="overdue">Lewat Deadline</option>
-          <option value="unscheduled">Belum Dijadwalkan</option>
-          <option v-if="showCompletedInOperasional" value="done">Sudah Selesai</option>
-        </select>
-
-        <select v-model="kategoriFilter" class="filter-select" aria-label="Filter kategori">
-          <option value="">Semua Kategori</option>
-          <option v-for="kName in kategoriFilterOptions" :key="kName" :value="kName">
-            {{ kName }}
-          </option>
-        </select>
-
-        <select v-model="asalFilter" class="filter-select" aria-label="Filter asal pesanan">
-          <option value="">Semua Asal Pesanan</option>
-          <option v-for="asal in asalFilterOptions" :key="asal" :value="asal">
-            {{ asal }}
-          </option>
-        </select>
-
-        <select v-model="statusShopeeFilter" class="filter-select" aria-label="Filter status pesanan Shopee">
-          <option value="">Semua Status Shopee</option>
-          <option value="__empty__">Belum Ada Status Shopee</option>
-          <option v-for="sName in statusShopeeFilterOptions" :key="sName" :value="sName">
-            {{ sName }}
-          </option>
-        </select>
-
-        <select v-model="sortOrder" class="filter-select" aria-label="Urutkan pesanan">
-          <option value="oldest">Urutkan: Terlama</option>
-          <option value="newest">Urutkan: Terbaru</option>
-        </select>
-
         <button
-          v-if="!isKaryawan && filteredList.length"
+          v-if="!isKaryawan && combinedOrderedList.length"
           type="button"
           class="btn btn-secondary btn-sm"
           @click="toggleSelectAll"
@@ -214,474 +161,915 @@
         </button>
 
         <button
-          v-if="!isKaryawan && activeFilteredOrders.length"
+          v-if="!isKaryawan && activeOrderedList.length"
           type="button"
           class="btn btn-secondary btn-sm"
           @click="selectAllActiveOnly"
         >
-          <span>Pilih Aktif ({{ activeFilteredOrders.length }})</span>
+          <span>Pilih Aktif ({{ activeOrderedList.length }})</span>
         </button>
       </div>
     </div>
 
-    <div v-if="loading" class="empty-state">
-      <div class="spinner spinner-lg" style="margin-bottom: 12px;"></div>
-      <p>Memuat data operasional...</p>
-    </div>
-
-    <div v-else-if="!filteredList.length" class="empty-state">
-      <div class="empty-state-icon">
-        <span class="material-symbols-rounded">event_note</span>
-      </div>
-      <h3>{{ pesananList.length ? 'Tidak ada pesanan yang cocok' : 'Belum ada data pesanan' }}</h3>
-      <p>
-        {{
-          pesananList.length
-            ? 'Coba ubah filter atau kata kunci pencarian di atas.'
-            : 'Tambahkan pesanan terlebih dahulu di menu Pesanan.'
-        }}
-      </p>
+    <!-- Shopee-style Order Status Tabs -->
+    <div class="shopee-tabs-bar" role="tablist" aria-label="Filter tab status pesanan Shopee">
       <button
-        v-if="!pesananList.length"
         type="button"
-        class="btn btn-primary"
-        @click="$emit('go-pesanan')"
+        role="tab"
+        class="shopee-tab-btn"
+        :class="{ active: statusShopeeFilter === '' }"
+        :aria-selected="statusShopeeFilter === ''"
+        @click="selectStatusTab('')"
       >
-        Buka Menu Pesanan
+        <span>Semua</span>
+        <span v-if="statusShopeeFilter === '' && !loading && !searching" class="shopee-tab-count">
+          {{ combinedOrderedList.length }}
+        </span>
+      </button>
+
+      <button
+        v-for="sName in statusShopeeTabOptions"
+        :key="sName"
+        type="button"
+        role="tab"
+        class="shopee-tab-btn"
+        :class="{ active: statusShopeeFilter === sName }"
+        :aria-selected="statusShopeeFilter === sName"
+        @click="selectStatusTab(sName)"
+      >
+        <span>{{ sName }}</span>
+        <span v-if="statusShopeeFilter === sName && !loading && !searching" class="shopee-tab-count">
+          {{ combinedOrderedList.length }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="shopee-tab-btn"
+        :class="{ active: statusShopeeFilter === '__empty__' }"
+        :aria-selected="statusShopeeFilter === '__empty__'"
+        @click="selectStatusTab('__empty__')"
+      >
+        <span>Tanpa Status</span>
+        <span v-if="statusShopeeFilter === '__empty__' && !loading && !searching" class="shopee-tab-count">
+          {{ combinedOrderedList.length }}
+        </span>
       </button>
     </div>
 
-    <div v-else class="op-list">
-      <!-- Bagian Atas: Pesanan Belum Selesai -->
+    <!-- Server-side Search & Filter Bar -->
+    <div class="shopee-filter-bar">
+      <div class="shopee-search-row">
+        <div class="shopee-search-input-wrap">
+          <span class="material-symbols-rounded input-icon">search</span>
+          <input
+            v-model="searchQuery"
+            type="text"
+            class="form-control"
+            placeholder="Cari pemesan, Order SN, produk, variasi, SKU, asal..."
+            aria-label="Cari operasional di server"
+            @input="onSearchInput"
+            @keyup.enter="onSearchEnter"
+          />
+          <button
+            v-if="searchQuery"
+            type="button"
+            class="input-action-btn"
+            aria-label="Hapus pencarian"
+            @click="clearSearch"
+          >
+            <span class="material-symbols-rounded" style="font-size: 18px;">close</span>
+          </button>
+        </div>
+
+        <span v-if="searching" class="shopee-server-indicator" role="status" aria-live="polite">
+          <span class="spinner spinner-sm"></span>
+          <span>Mencari di server...</span>
+        </span>
+
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="shopee-reset-btn"
+          @click="resetFilters"
+        >
+          <span class="material-symbols-rounded" style="font-size: 16px;">restart_alt</span>
+          <span>Reset Filter</span>
+        </button>
+      </div>
+
+      <div class="shopee-filter-selects">
+        <select
+          v-model="deadlineFilter"
+          class="filter-select"
+          aria-label="Filter status dan deadline operasional"
+          @change="onFilterChange"
+        >
+          <option value="all">Semua Deadline &amp; Status</option>
+          <option value="active">Belum Selesai</option>
+          <option value="overdue">Lewat Deadline</option>
+          <option value="soon">Prioritas (&le; 3 Hari)</option>
+          <option value="normal">Terjadwal (Normal)</option>
+          <option value="unscheduled">Belum Dijadwalkan</option>
+          <option v-if="showCompletedInOperasional" value="done">Sudah Selesai</option>
+        </select>
+
+        <select
+          v-model="asalFilter"
+          class="filter-select"
+          aria-label="Filter asal pesanan"
+          @change="onFilterChange"
+        >
+          <option value="">Semua Asal Pesanan</option>
+          <option v-for="asal in asalFilterOptions" :key="asal" :value="asal">
+            {{ asal }}
+          </option>
+        </select>
+
+        <select
+          v-model="kategoriFilter"
+          class="filter-select"
+          aria-label="Filter kategori produk"
+          @change="onFilterChange"
+        >
+          <option value="">Semua Kategori</option>
+          <option v-for="kName in kategoriFilterOptions" :key="kName" :value="kName">
+            {{ kName }}
+          </option>
+        </select>
+
+        <select
+          v-model="produkFilter"
+          class="filter-select"
+          aria-label="Filter produk"
+          @change="onFilterChange"
+        >
+          <option value="">Semua Produk</option>
+          <option v-for="pName in produkFilterOptions" :key="pName" :value="pName">
+            {{ pName }}
+          </option>
+        </select>
+
+        <select
+          v-model="sortOrder"
+          class="filter-select"
+          aria-label="Urutkan pesanan"
+          @change="onFilterChange"
+        >
+          <option value="newest">Urutkan: Terbaru</option>
+          <option value="oldest">Urutkan: Terlama</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Loading / Server Search Skeleton -->
+    <div v-if="loading || searching" class="shopee-skeleton-list" aria-busy="true">
+      <div v-for="n in 3" :key="'ops-skel-' + n" class="shopee-skeleton-card">
+        <div class="shopee-skeleton-bar" style="width: 42%; height: 16px;"></div>
+        <div class="shopee-skeleton-bar" style="width: 78%; height: 52px;"></div>
+        <div class="shopee-skeleton-bar" style="width: 100%; height: 34px;"></div>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div v-else-if="!combinedOrderedList.length" class="empty-state">
+      <div class="empty-state-icon">
+        <span class="material-symbols-rounded">event_note</span>
+      </div>
+      <h3>{{ hasActiveFilters ? 'Tidak ada pesanan yang cocok' : 'Belum ada data pesanan' }}</h3>
+      <p>
+        {{
+          hasActiveFilters
+            ? 'Coba ubah tab status, filter, atau kata kunci pencarian di atas.'
+            : 'Tambahkan pesanan terlebih dahulu di menu Pesanan.'
+        }}
+      </p>
+      <div style="display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="btn btn-secondary"
+          @click="resetFilters"
+        >
+          <span class="material-symbols-rounded" style="font-size: 17px;">restart_alt</span>
+          <span>Reset Filter</span>
+        </button>
+        <button
+          v-else
+          type="button"
+          class="btn btn-primary"
+          @click="$emit('go-pesanan')"
+        >
+          Buka Menu Pesanan
+        </button>
+      </div>
+    </div>
+
+    <!-- Hybrid Shopee + Operasional Feed -->
+    <div v-else class="shopee-orders-container">
+      <!-- Bagian Atas: Pesanan Belum Selesai (diurutkan deadline terdekat) -->
       <div
         v-for="order in paginatedActiveOrders"
         :key="order.id"
-        class="op-card"
+        class="shopee-order-card"
         :class="{
           'is-overdue': !order.statusSelesai && deadlineBadgeMeta(order).cls === 'danger',
           'is-selected': !isKaryawan && isSelected(order.id)
         }"
       >
-        <div class="op-card-main">
-          <div v-if="!isKaryawan" class="op-select-col">
+        <!-- TOP SECTION: Shopee-style Header Strip -->
+        <div class="shopee-card-header">
+          <div class="shopee-card-header-left">
             <input
+              v-if="!isKaryawan"
               type="checkbox"
               class="op-checkbox"
               :checked="isSelected(order.id)"
               :aria-label="'Pilih pesanan ' + order.namaPemesan"
               @change="toggleSelect(order.id)"
             />
+
+            <span class="shopee-buyer-chip">
+              <span class="material-symbols-rounded">person</span>
+              <span>{{ order.namaPemesan }}</span>
+              <span
+                v-if="order.shopeeBuyerUsername && order.shopeeBuyerUsername !== order.namaPemesan"
+                class="shopee-buyer-username"
+              >
+                (@{{ order.shopeeBuyerUsername }})
+              </span>
+            </span>
+
+            <span class="badge-count">{{ getOrderTotalQty(order) }} pcs</span>
+
+            <span v-if="getOrderProdukItems(order).length > 1" class="asal-badge">
+              <span class="material-symbols-rounded" style="font-size: 13px;">layers</span>
+              <span>{{ getOrderProdukItems(order).length }} Produk</span>
+            </span>
+
+            <span v-if="order.namaAsalPesanan" class="asal-badge">
+              <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
+              <span>{{ order.namaAsalPesanan }}</span>
+            </span>
+
+            <span v-if="order.namaExpedisi" class="shopee-carrier-box">
+              <span class="material-symbols-rounded" style="font-size: 14px;">local_shipping</span>
+              <span>{{ order.namaExpedisi }}</span>
+            </span>
+
+            <span v-if="order.shopeePackageNumber" class="shopee-package-no">
+              Resi/Paket: {{ order.shopeePackageNumber }}
+            </span>
           </div>
 
-          <div class="op-order-info">
-            <div class="op-order-title-row">
-              <span class="op-order-name">{{ order.namaPemesan }}</span>
-              <span class="badge-count">{{ getOrderTotalQty(order) }} pcs</span>
-              <span v-if="getOrderProdukItems(order).length > 1" class="asal-badge">
-                <span class="material-symbols-rounded" style="font-size: 13px;">layers</span>
-                <span>{{ getOrderProdukItems(order).length }} Produk</span>
-              </span>
-              <span v-if="order.namaAsalPesanan" class="asal-badge">
-                <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
-                <span>{{ order.namaAsalPesanan }}</span>
-              </span>
-              <span class="status-badge" :class="deadlineBadgeMeta(order).cls">
-                <span class="material-symbols-rounded" style="font-size: 14px;">
-                  {{ deadlineBadgeMeta(order).icon }}
-                </span>
-                <span>{{ deadlineBadgeMeta(order).text }}</span>
-              </span>
-              <span v-if="order.anggapSablonSelesai" class="status-badge done">
-                <span class="material-symbols-rounded" style="font-size: 14px;">done_all</span>
-                <span>Sablon Selesai (100%)</span>
-              </span>
-              <span v-if="resolveOrderStatusShopeeName(order)" class="shopee-status-badge">
-                <span class="material-symbols-rounded" style="font-size: 13px;">local_mall</span>
-                <span>{{ resolveOrderStatusShopeeName(order) }}</span>
-              </span>
+          <div class="shopee-card-header-right">
+            <span v-if="order.shopeeOrderSn" class="shopee-order-sn-badge">
+              <span>{{ order.shopeeOrderSn }}</span>
               <button
-                v-if="order.fileDesigns && order.fileDesigns.length"
+                type="button"
+                class="shopee-copy-btn"
+                title="Salin No. Pesanan"
+                aria-label="Salin nomor pesanan"
+                @click="copyOrderSn(order.shopeeOrderSn)"
+              >
+                <span class="material-symbols-rounded" style="font-size: 14px;">content_copy</span>
+              </button>
+            </span>
+
+            <span
+              v-if="resolveOrderStatusShopeeName(order)"
+              class="shopee-status-pill"
+              :class="getShopeeStatusPillClass(resolveOrderStatusShopeeName(order))"
+            >
+              <span class="material-symbols-rounded" style="font-size: 13px;">local_mall</span>
+              <span>{{ resolveOrderStatusShopeeName(order) }}</span>
+            </span>
+
+            <span class="status-badge" :class="deadlineBadgeMeta(order).cls">
+              <span class="material-symbols-rounded" style="font-size: 14px;">
+                {{ deadlineBadgeMeta(order).icon }}
+              </span>
+              <span>{{ deadlineBadgeMeta(order).text }}</span>
+            </span>
+
+            <span v-if="order.anggapSablonSelesai" class="status-badge done">
+              <span class="material-symbols-rounded" style="font-size: 14px;">done_all</span>
+              <span>Sablon Selesai (100%)</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- TOP SECTION: Shopee-style Product Rows -->
+        <div class="shopee-card-body-ops">
+          <div class="shopee-item-list">
+            <div
+              v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+              :key="pItem.itemId || pIdx"
+              class="shopee-item-row"
+            >
+              <button
+                v-if="resolveItemImage(pItem)"
+                type="button"
+                class="shopee-item-thumb is-clickable"
+                title="Klik untuk memperbesar foto produk"
+                @click="openImageLightbox(resolveItemImage(pItem), pItem.namaProduk)"
+              >
+                <img
+                  :src="resolveItemImage(pItem)"
+                  :alt="pItem.namaProduk"
+                  loading="lazy"
+                  @error="markImageBroken(resolveItemImage(pItem))"
+                />
+              </button>
+              <div v-else class="shopee-item-thumb" aria-hidden="true">
+                <span class="material-symbols-rounded" style="font-size: 24px;">inventory_2</span>
+              </div>
+
+              <div class="shopee-item-meta">
+                <div class="shopee-item-title">
+                  <span v-if="getOrderProdukItems(order).length > 1" class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                  <span>{{ pItem.namaProduk }}</span>
+                  <span v-if="resolveItemKategoriName(pItem, order)" class="kategori-badge">
+                    {{ resolveItemKategoriName(pItem, order) }}
+                  </span>
+                </div>
+
+                <div
+                  v-if="pItem.namaTemplateSisi || pItem.shopeeModelName || getItemVariantAttributesList(pItem).length || pItem.modelSku"
+                  class="shopee-item-variant-line"
+                >
+                  <span v-if="pItem.namaTemplateSisi || pItem.shopeeModelName">
+                    Variasi: <strong>{{ pItem.namaTemplateSisi || pItem.shopeeModelName }}</strong>
+                  </span>
+                  <span
+                    v-for="attr in getItemVariantAttributesList(pItem)"
+                    :key="attr.key"
+                    class="shopee-attr-chip"
+                  >
+                    {{ attr.key }}: {{ attr.value }}
+                  </span>
+                  <span v-if="pItem.modelSku" class="shopee-item-sku">
+                    SKU: {{ pItem.modelSku }}
+                  </span>
+                </div>
+
+                <div class="shopee-item-side-row">
+                  <template v-if="pItem.namaSisi && pItem.namaSisi.length">
+                    <span
+                      v-for="sideChip in pItem.namaSisi"
+                      :key="(pItem.itemId || pIdx) + '_chip_' + sideChip"
+                      class="chip"
+                      style="padding: 1px 8px; font-size: 11px;"
+                    >
+                      {{ sideChip }}
+                    </span>
+                  </template>
+                  <span v-else class="shopee-item-no-side-badge">
+                    <span class="material-symbols-rounded" style="font-size: 12px;">block</span>
+                    <span>Tanpa Sisi Sablon</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="shopee-item-qty">
+                <span>&times;{{ pItem.jumlahProduk }}</span>
+                <span v-if="pItem.hargaSatuan > 0" class="shopee-item-price">
+                  {{ formatRupiah(pItem.hargaSatuan) }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="(order.fileDesigns && order.fileDesigns.length) || order.catatan" class="shopee-order-extras">
+            <div v-if="order.fileDesigns && order.fileDesigns.length">
+              <button
                 type="button"
                 class="btn btn-secondary btn-sm"
                 @click="openFilePreview(order)"
               >
                 <span class="material-symbols-rounded" style="font-size: 15px;">attach_file</span>
-                <span>{{ order.fileDesigns.length }} File</span>
+                <span>Preview File Desain ({{ order.fileDesigns.length }} File)</span>
               </button>
             </div>
-
-            <div v-if="getOrderProdukItems(order).length <= 1" class="op-order-sub">
-              <strong>{{ order.namaProduk }}</strong>
-              <span v-if="resolveOrderKategoriName(order)" class="kategori-badge" style="margin-left: 6px;">
-                {{ resolveOrderKategoriName(order) }}
-              </span>
-              <span v-if="order.namaTemplateSisi"> ({{ order.namaTemplateSisi }})</span>
-              • Expedisi: {{ order.namaExpedisi }}
-              <span v-if="order.catatan"> • {{ order.catatan }}</span>
+            <div v-if="order.catatan" class="shopee-order-note-box">
+              <span class="material-symbols-rounded">sticky_note_2</span>
+              <span><strong>Catatan:</strong> {{ order.catatan }}</span>
             </div>
-            <div v-else class="op-multi-produk-list">
-              <div
-                v-for="(pItem, pIdx) in getOrderProdukItems(order)"
-                :key="pItem.itemId || pIdx"
-                class="op-multi-produk-row"
-              >
-                <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
-                <strong>{{ pItem.namaProduk }}</strong>
-                <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
-                <span v-if="resolveItemKategoriName(pItem, order)" class="kategori-badge">
-                  {{ resolveItemKategoriName(pItem, order) }}
-                </span>
-                <span v-if="pItem.namaTemplateSisi" class="template-badge">
-                  {{ pItem.namaTemplateSisi }}
-                </span>
-              </div>
-              <div class="op-order-sub" style="margin-top: 2px;">
-                Expedisi: {{ order.namaExpedisi }}
-                <span v-if="order.catatan"> • {{ order.catatan }}</span>
-              </div>
-            </div>
-
-            <!-- Ringkasan Kontribusi Sementara -->
-            <div class="kontribusi-inline-row">
-              <span
-                class="status-badge"
-                :class="isKontribusiComplete(order) ? 'done' : 'warn'"
-              >
-                <span class="material-symbols-rounded" style="font-size: 14px;">group</span>
-                <span>
-                  Kontribusi: {{ getKontribusiTotal(order) }}/{{ getOrderTotalQty(order) }} pcs
-                  <template v-if="getOrderTotalSisi(order) > 0">
-                    ({{ getKontribusiTotalSisi(order) }}/{{ getOrderTotalSisi(order) }} sisi)
-                  </template>
-                </span>
-              </span>
-              <span
-                v-for="k in order.kontribusi"
-                :key="k.uid"
-                class="chip"
-              >
-                {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
-                <span v-if="getKontribusiEntrySisi(order, k) > 0" class="chip-sisi-sub">
-                  ({{ getKontribusiEntrySisi(order, k) }} sisi)
-                </span>
-              </span>
-            </div>
-          </div>
-
-          <div class="op-schedule-col">
-            <template v-if="!isKaryawan">
-              <div class="op-date-pair">
-                <div class="op-date-field">
-                  <label>Mulai Kerjakan</label>
-                  <input
-                    type="date"
-                    class="form-control"
-                    :value="getDraftDate(order.id, 'tanggalMulai')"
-                    :disabled="Boolean(savingIdMap[order.id])"
-                    @input="onDateInput(order, 'tanggalMulai', $event.target.value)"
-                  />
-                </div>
-                <div class="op-date-field">
-                  <label>Selesai Sebelum</label>
-                  <input
-                    type="date"
-                    class="form-control"
-                    :value="getDraftDate(order.id, 'tanggalDeadline')"
-                    :disabled="Boolean(savingIdMap[order.id])"
-                    @input="onDateInput(order, 'tanggalDeadline', $event.target.value)"
-                  />
-                </div>
-              </div>
-              <button
-                v-if="dirtyMap[order.id]"
-                type="button"
-                class="btn btn-primary btn-sm"
-                :disabled="Boolean(savingIdMap[order.id])"
-                @click="saveSingleSchedule(order)"
-              >
-                <span v-if="savingIdMap[order.id]" class="spinner spinner-sm"></span>
-                <span>Simpan Jadwal</span>
-              </button>
-            </template>
-            <div v-else class="readonly-schedule-box">
-              <span class="chip">Mulai: {{ formatDateString(order.tanggalMulai) }}</span>
-              <span class="chip">Deadline: {{ formatDateString(order.tanggalDeadline) }}</span>
-            </div>
-          </div>
-
-          <div class="op-action-col op-action-stack">
-            <button
-              type="button"
-              class="btn btn-secondary"
-              :disabled="Boolean(savingIdMap[order.id])"
-              @click="openKontribusiModal(order)"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">group</span>
-              <span>Atur Kontribusi</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-success"
-              :disabled="Boolean(savingIdMap[order.id]) || !isKontribusiComplete(order)"
-              :title="
-                isKontribusiComplete(order)
-                  ? 'Tandai pesanan selesai'
-                  : 'Total kontribusi harus sama dengan qty pesanan (' + order.jumlahProduk + ' pcs)'
-              "
-              @click="handleToggleSelesai(order)"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">check_circle</span>
-              <span>Pesanan Selesai</span>
-            </button>
-            <span v-if="!isKontribusiComplete(order)" class="form-hint" style="text-align: right;">
-              Kontribusi {{ getKontribusiTotal(order) }}/{{ order.jumlahProduk }} pcs
-            </span>
           </div>
         </div>
 
-        <!-- Indikator Progres Per Sisi -->
-        <div class="op-sisi-section">
-          <div
-            v-for="(pItem, pIdx) in getOrderProdukItems(order)"
-            :key="pItem.itemId || pIdx"
-            class="op-produk-sisi-group"
-          >
-            <div v-if="getOrderProdukItems(order).length > 1" class="op-produk-sisi-head">
-              <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
-              <strong>{{ pItem.namaProduk }}</strong>
-              <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
-              <span v-if="pItem.namaTemplateSisi" class="form-hint">({{ pItem.namaTemplateSisi }})</span>
+        <!-- BOTTOM SECTION: 100% Preserved Sablon & Operasional Controls -->
+        <div class="ops-sablon-section">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+            <!-- Ringkasan Kontribusi Karyawan -->
+            <div style="flex: 1 1 250px; min-width: 0;">
+              <div class="kontribusi-inline-row" style="margin-top: 0;">
+                <span
+                  class="status-badge"
+                  :class="isKontribusiComplete(order) ? 'done' : 'warn'"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 14px;">group</span>
+                  <span>
+                    Kontribusi: {{ getKontribusiTotal(order) }}/{{ getOrderTotalQty(order) }} pcs
+                    <template v-if="getOrderTotalSisi(order) > 0">
+                      ({{ getKontribusiTotalSisi(order) }}/{{ getOrderTotalSisi(order) }} sisi)
+                    </template>
+                  </span>
+                </span>
+                <span
+                  v-for="k in order.kontribusi"
+                  :key="k.uid"
+                  class="chip"
+                >
+                  {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
+                  <span v-if="getKontribusiEntrySisi(order, k) > 0" class="chip-sisi-sub">
+                    ({{ getKontribusiEntrySisi(order, k) }} sisi)
+                  </span>
+                </span>
+              </div>
             </div>
-            <div
-              v-for="sisi in pItem.namaSisi"
-              :key="(pItem.itemId || pIdx) + '_' + sisi"
-              class="op-sisi-row"
-            >
-              <div class="op-sisi-label">
-                <span class="chip">{{ sisi }}</span>
-              </div>
-              <div class="op-progress-wrap">
-                <div class="op-progress-track">
-                  <div
-                    class="op-progress-fill"
-                    :class="{ complete: getItemSideDoneCount(order, pItem, pIdx, sisi) >= pItem.jumlahProduk }"
-                    :style="{ width: getSidePercent(getItemSideDoneCount(order, pItem, pIdx, sisi), pItem.jumlahProduk) + '%' }"
-                  ></div>
+
+            <!-- Jadwal Mulai & Deadline -->
+            <div class="op-schedule-col" style="flex: 1 1 270px; max-width: 380px;">
+              <template v-if="!isKaryawan">
+                <div class="op-date-pair">
+                  <div class="op-date-field">
+                    <label>Mulai Kerjakan</label>
+                    <input
+                      type="date"
+                      class="form-control"
+                      :value="getDraftDate(order.id, 'tanggalMulai')"
+                      :disabled="Boolean(savingIdMap[order.id])"
+                      @input="onDateInput(order, 'tanggalMulai', $event.target.value)"
+                    />
+                  </div>
+                  <div class="op-date-field">
+                    <label>Selesai Sebelum</label>
+                    <input
+                      type="date"
+                      class="form-control"
+                      :value="getDraftDate(order.id, 'tanggalDeadline')"
+                      :disabled="Boolean(savingIdMap[order.id])"
+                      @input="onDateInput(order, 'tanggalDeadline', $event.target.value)"
+                    />
+                  </div>
                 </div>
+                <button
+                  v-if="dirtyMap[order.id]"
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  :disabled="Boolean(savingIdMap[order.id])"
+                  @click="saveSingleSchedule(order)"
+                >
+                  <span v-if="savingIdMap[order.id]" class="spinner spinner-sm"></span>
+                  <span>Simpan Jadwal</span>
+                </button>
+              </template>
+              <div v-else class="readonly-schedule-box">
+                <span class="chip">Mulai: {{ formatDateString(order.tanggalMulai) }}</span>
+                <span class="chip">Deadline: {{ formatDateString(order.tanggalDeadline) }}</span>
               </div>
-              <div class="op-sisi-count">
-                <strong>{{ getItemSideDoneCount(order, pItem, pIdx, sisi) }}/{{ pItem.jumlahProduk }}</strong> selesai
+            </div>
+
+            <!-- Aksi Kontribusi & Tandai Selesai -->
+            <div class="op-action-col op-action-stack">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                :disabled="Boolean(savingIdMap[order.id])"
+                @click="openKontribusiModal(order)"
+              >
+                <span class="material-symbols-rounded" style="font-size: 18px;">group</span>
+                <span>Atur Kontribusi</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-success"
+                :disabled="Boolean(savingIdMap[order.id]) || !isKontribusiComplete(order)"
+                :title="
+                  isKontribusiComplete(order)
+                    ? 'Tandai pesanan selesai'
+                    : 'Total kontribusi harus sama dengan qty pesanan (' + getOrderTotalQty(order) + ' pcs)'
+                "
+                @click="handleToggleSelesai(order)"
+              >
+                <span class="material-symbols-rounded" style="font-size: 18px;">check_circle</span>
+                <span>Pesanan Selesai</span>
+              </button>
+              <span v-if="!isKontribusiComplete(order)" class="form-hint" style="text-align: right;">
+                Kontribusi {{ getKontribusiTotal(order) }}/{{ getOrderTotalQty(order) }} pcs
+              </span>
+            </div>
+          </div>
+
+          <!-- Indikator Progres Sablon Per Sisi + Toggle Anggap Sablon Selesai -->
+          <div class="op-sisi-section" style="border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="form-hint" style="font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; font-size: 11px;">
+                  Progres Sablon Per Sisi
+                </span>
+                <span v-if="getOrderLinkedSablonCount(order) > 0" class="badge-count" style="font-size: 11px; padding: 2px 8px;">
+                  {{ getOrderLinkedSablonCount(order) }} jadwal sablon
+                </span>
+              </div>
+
+              <button
+                v-if="!isKaryawan && hasOrderAnySide(order)"
+                type="button"
+                class="toggle-switch-inline"
+                :class="{ 'is-on': order.anggapSablonSelesai }"
+                role="switch"
+                :aria-checked="Boolean(order.anggapSablonSelesai)"
+                :disabled="Boolean(togglingSablonMap[order.id])"
+                title="Jika ON, progres seluruh sisi sablon pada pesanan ini dianggap 100% selesai"
+                @click="onToggleAnggapSablonSelesai(order)"
+              >
+                <span class="toggle-switch-track">
+                  <span class="toggle-switch-thumb"></span>
+                </span>
+                <span class="toggle-switch-label">
+                  Anggap Semua Sablon Selesai: {{ order.anggapSablonSelesai ? 'ON' : 'OFF' }}
+                </span>
+              </button>
+            </div>
+
+            <div
+              v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+              :key="(pItem.itemId || pIdx) + '_sisi_grp'"
+              class="op-produk-sisi-group"
+            >
+              <div v-if="getOrderProdukItems(order).length > 1" class="op-produk-sisi-head">
+                <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                <strong>{{ pItem.namaProduk }}</strong>
+                <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
+                <span v-if="pItem.namaTemplateSisi" class="form-hint">({{ pItem.namaTemplateSisi }})</span>
+              </div>
+
+              <template v-if="pItem.denganSisi !== false && pItem.namaSisi && pItem.namaSisi.length">
+                <div
+                  v-for="sisi in pItem.namaSisi"
+                  :key="(pItem.itemId || pIdx) + '_' + sisi"
+                  class="op-sisi-row"
+                >
+                  <div class="op-sisi-label">
+                    <span class="chip">{{ sisi }}</span>
+                  </div>
+                  <div class="op-progress-wrap">
+                    <div class="op-progress-track">
+                      <div
+                        class="op-progress-fill"
+                        :class="{ complete: getItemSideDoneCount(order, pItem, pIdx, sisi) >= pItem.jumlahProduk }"
+                        :style="{ width: getSidePercent(getItemSideDoneCount(order, pItem, pIdx, sisi), pItem.jumlahProduk) + '%' }"
+                      ></div>
+                    </div>
+                  </div>
+                  <div class="op-sisi-count">
+                    <strong>{{ getItemSideDoneCount(order, pItem, pIdx, sisi) }}/{{ pItem.jumlahProduk }}</strong> selesai
+                  </div>
+                </div>
+              </template>
+              <div v-else class="form-hint" style="display: flex; align-items: center; gap: 6px; padding: 2px 0;">
+                <span class="shopee-item-no-side-badge">Tanpa Sisi</span>
+                <span>Tidak memerlukan progres sablon per sisi.</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- Bagian Bawah: Pesanan Selesai (Border Hijau & Divider) -->
       <template v-if="showCompletedInOperasional && paginatedDoneOrders.length">
-        <!-- Pemisah jika ada pesanan selesai -->
         <div class="op-section-divider">
           <span>Pesanan Selesai ({{ paginatedDoneOrders.length }})</span>
         </div>
 
-        <!-- Bagian Bawah: Pesanan Selesai (Border Hijau) -->
         <div
           v-for="order in paginatedDoneOrders"
           :key="order.id"
-          class="op-card is-done"
+          class="shopee-order-card is-done"
           :class="{ 'is-selected': !isKaryawan && isSelected(order.id) }"
         >
-        <div class="op-card-main">
-          <div v-if="!isKaryawan" class="op-select-col">
-            <input
-              type="checkbox"
-              class="op-checkbox"
-              :checked="isSelected(order.id)"
-              :aria-label="'Pilih pesanan ' + order.namaPemesan"
-              @change="toggleSelect(order.id)"
-            />
-          </div>
+          <!-- TOP SECTION: Shopee-style Header Strip (Done) -->
+          <div class="shopee-card-header">
+            <div class="shopee-card-header-left">
+              <input
+                v-if="!isKaryawan"
+                type="checkbox"
+                class="op-checkbox"
+                :checked="isSelected(order.id)"
+                :aria-label="'Pilih pesanan ' + order.namaPemesan"
+                @change="toggleSelect(order.id)"
+              />
 
-          <div class="op-order-info">
-            <div class="op-order-title-row">
-              <span class="op-order-name">{{ order.namaPemesan }}</span>
+              <span class="shopee-buyer-chip">
+                <span class="material-symbols-rounded">person</span>
+                <span>{{ order.namaPemesan }}</span>
+                <span
+                  v-if="order.shopeeBuyerUsername && order.shopeeBuyerUsername !== order.namaPemesan"
+                  class="shopee-buyer-username"
+                >
+                  (@{{ order.shopeeBuyerUsername }})
+                </span>
+              </span>
+
               <span class="badge-count">{{ getOrderTotalQty(order) }} pcs</span>
+
               <span v-if="getOrderProdukItems(order).length > 1" class="asal-badge">
                 <span class="material-symbols-rounded" style="font-size: 13px;">layers</span>
                 <span>{{ getOrderProdukItems(order).length }} Produk</span>
               </span>
+
               <span v-if="order.namaAsalPesanan" class="asal-badge">
                 <span class="material-symbols-rounded" style="font-size: 13px;">storefront</span>
                 <span>{{ order.namaAsalPesanan }}</span>
               </span>
+
+              <span v-if="order.namaExpedisi" class="shopee-carrier-box">
+                <span class="material-symbols-rounded" style="font-size: 14px;">local_shipping</span>
+                <span>{{ order.namaExpedisi }}</span>
+              </span>
+
+              <span v-if="order.shopeePackageNumber" class="shopee-package-no">
+                Resi/Paket: {{ order.shopeePackageNumber }}
+              </span>
+            </div>
+
+            <div class="shopee-card-header-right">
+              <span v-if="order.shopeeOrderSn" class="shopee-order-sn-badge">
+                <span>{{ order.shopeeOrderSn }}</span>
+                <button
+                  type="button"
+                  class="shopee-copy-btn"
+                  title="Salin No. Pesanan"
+                  aria-label="Salin nomor pesanan"
+                  @click="copyOrderSn(order.shopeeOrderSn)"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 14px;">content_copy</span>
+                </button>
+              </span>
+
+              <span
+                v-if="resolveOrderStatusShopeeName(order)"
+                class="shopee-status-pill"
+                :class="getShopeeStatusPillClass(resolveOrderStatusShopeeName(order))"
+              >
+                <span class="material-symbols-rounded" style="font-size: 13px;">local_mall</span>
+                <span>{{ resolveOrderStatusShopeeName(order) }}</span>
+              </span>
+
               <span class="status-badge done">
                 <span class="material-symbols-rounded" style="font-size: 14px;">check_circle</span>
                 <span>Selesai</span>
               </span>
+
               <span v-if="order.anggapSablonSelesai" class="status-badge done">
                 <span class="material-symbols-rounded" style="font-size: 14px;">done_all</span>
                 <span>Sablon Selesai (100%)</span>
               </span>
-              <span v-if="resolveOrderStatusShopeeName(order)" class="shopee-status-badge">
-                <span class="material-symbols-rounded" style="font-size: 13px;">local_mall</span>
-                <span>{{ resolveOrderStatusShopeeName(order) }}</span>
-              </span>
+
               <span class="completed-by-tag">
                 <span class="material-symbols-rounded" style="font-size: 14px;">person</span>
                 <span>Selesai oleh: {{ order.completedByName || 'Admin' }}</span>
               </span>
-              <button
-                v-if="order.fileDesigns && order.fileDesigns.length"
-                type="button"
-                class="btn btn-secondary btn-sm"
-                @click="openFilePreview(order)"
-              >
-                <span class="material-symbols-rounded" style="font-size: 15px;">attach_file</span>
-                <span>{{ order.fileDesigns.length }} File</span>
-              </button>
             </div>
-            <div v-if="getOrderProdukItems(order).length <= 1" class="op-order-sub">
-              <strong>{{ order.namaProduk }}</strong>
-              <span v-if="resolveOrderKategoriName(order)" class="kategori-badge" style="margin-left: 6px;">
-                {{ resolveOrderKategoriName(order) }}
-              </span>
-              <span v-if="order.namaTemplateSisi"> ({{ order.namaTemplateSisi }})</span>
-              • Expedisi: {{ order.namaExpedisi }}
-              <span v-if="order.catatan"> • {{ order.catatan }}</span>
-            </div>
-            <div v-else class="op-multi-produk-list">
+          </div>
+
+          <!-- TOP SECTION: Shopee-style Product Rows (Done) -->
+          <div class="shopee-card-body-ops">
+            <div class="shopee-item-list">
               <div
                 v-for="(pItem, pIdx) in getOrderProdukItems(order)"
                 :key="pItem.itemId || pIdx"
-                class="op-multi-produk-row"
+                class="shopee-item-row"
               >
-                <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
-                <strong>{{ pItem.namaProduk }}</strong>
-                <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
-                <span v-if="resolveItemKategoriName(pItem, order)" class="kategori-badge">
-                  {{ resolveItemKategoriName(pItem, order) }}
-                </span>
-                <span v-if="pItem.namaTemplateSisi" class="template-badge">
-                  {{ pItem.namaTemplateSisi }}
-                </span>
-              </div>
-              <div class="op-order-sub" style="margin-top: 2px;">
-                Expedisi: {{ order.namaExpedisi }}
-                <span v-if="order.catatan"> • {{ order.catatan }}</span>
-              </div>
-            </div>
-
-            <div v-if="order.kontribusi && order.kontribusi.length" class="kontribusi-inline-row">
-              <span class="form-hint" style="font-weight: 600;">Kontribusi:</span>
-              <span
-                v-for="k in order.kontribusi"
-                :key="k.uid"
-                class="chip"
-              >
-                {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
-                <span v-if="getKontribusiEntrySisi(order, k) > 0" class="chip-sisi-sub">
-                  ({{ getKontribusiEntrySisi(order, k) }} sisi)
-                </span>
-              </span>
-            </div>
-          </div>
-
-          <div class="op-schedule-col">
-            <template v-if="!isKaryawan">
-              <div class="op-date-pair">
-                <div class="op-date-field">
-                  <label>Mulai Kerjakan</label>
-                  <input
-                    type="date"
-                    class="form-control"
-                    :value="getDraftDate(order.id, 'tanggalMulai')"
-                    :disabled="Boolean(savingIdMap[order.id])"
-                    @input="onDateInput(order, 'tanggalMulai', $event.target.value)"
+                <button
+                  v-if="resolveItemImage(pItem)"
+                  type="button"
+                  class="shopee-item-thumb is-clickable"
+                  title="Klik untuk memperbesar foto produk"
+                  @click="openImageLightbox(resolveItemImage(pItem), pItem.namaProduk)"
+                >
+                  <img
+                    :src="resolveItemImage(pItem)"
+                    :alt="pItem.namaProduk"
+                    loading="lazy"
+                    @error="markImageBroken(resolveItemImage(pItem))"
                   />
+                </button>
+                <div v-else class="shopee-item-thumb" aria-hidden="true">
+                  <span class="material-symbols-rounded" style="font-size: 24px;">inventory_2</span>
                 </div>
-                <div class="op-date-field">
-                  <label>Selesai Sebelum</label>
-                  <input
-                    type="date"
-                    class="form-control"
-                    :value="getDraftDate(order.id, 'tanggalDeadline')"
-                    :disabled="Boolean(savingIdMap[order.id])"
-                    @input="onDateInput(order, 'tanggalDeadline', $event.target.value)"
-                  />
-                </div>
-              </div>
-              <button
-                v-if="dirtyMap[order.id]"
-                type="button"
-                class="btn btn-primary btn-sm"
-                :disabled="Boolean(savingIdMap[order.id])"
-                @click="saveSingleSchedule(order)"
-              >
-                Simpan Jadwal
-              </button>
-            </template>
-            <div v-else class="readonly-schedule-box">
-              <span class="chip">Mulai: {{ formatDateString(order.tanggalMulai) }}</span>
-              <span class="chip">Deadline: {{ formatDateString(order.tanggalDeadline) }}</span>
-            </div>
-          </div>
 
-          <div class="op-action-col op-action-stack">
-            <button
-              v-if="canUndoSelesai(order)"
-              type="button"
-              class="btn btn-secondary"
-              :disabled="Boolean(savingIdMap[order.id])"
-              @click="handleToggleSelesai(order)"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">undo</span>
-              <span>Batal Selesai</span>
-            </button>
-            <span v-else class="form-hint" style="text-align: right;">
-              Selesai oleh {{ order.completedByName || 'Admin' }}. Hanya Superadmin yang dapat membatalkan.
-            </span>
-          </div>
-        </div>
+                <div class="shopee-item-meta">
+                  <div class="shopee-item-title">
+                    <span v-if="getOrderProdukItems(order).length > 1" class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                    <span>{{ pItem.namaProduk }}</span>
+                    <span v-if="resolveItemKategoriName(pItem, order)" class="kategori-badge">
+                      {{ resolveItemKategoriName(pItem, order) }}
+                    </span>
+                  </div>
 
-        <div class="op-sisi-section">
-          <div
-            v-for="(pItem, pIdx) in getOrderProdukItems(order)"
-            :key="pItem.itemId || pIdx"
-            class="op-produk-sisi-group"
-          >
-            <div v-if="getOrderProdukItems(order).length > 1" class="op-produk-sisi-head">
-              <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
-              <strong>{{ pItem.namaProduk }}</strong>
-              <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
-              <span v-if="pItem.namaTemplateSisi" class="form-hint">({{ pItem.namaTemplateSisi }})</span>
-            </div>
-            <div
-              v-for="sisi in pItem.namaSisi"
-              :key="(pItem.itemId || pIdx) + '_' + sisi"
-              class="op-sisi-row"
-            >
-              <div class="op-sisi-label">
-                <span class="chip">{{ sisi }}</span>
-              </div>
-              <div class="op-progress-wrap">
-                <div class="op-progress-track">
                   <div
-                    class="op-progress-fill complete"
-                    :style="{ width: getSidePercent(getItemSideDoneCount(order, pItem, pIdx, sisi), pItem.jumlahProduk) + '%' }"
-                  ></div>
+                    v-if="pItem.namaTemplateSisi || pItem.shopeeModelName || getItemVariantAttributesList(pItem).length || pItem.modelSku"
+                    class="shopee-item-variant-line"
+                  >
+                    <span v-if="pItem.namaTemplateSisi || pItem.shopeeModelName">
+                      Variasi: <strong>{{ pItem.namaTemplateSisi || pItem.shopeeModelName }}</strong>
+                    </span>
+                    <span
+                      v-for="attr in getItemVariantAttributesList(pItem)"
+                      :key="attr.key"
+                      class="shopee-attr-chip"
+                    >
+                      {{ attr.key }}: {{ attr.value }}
+                    </span>
+                    <span v-if="pItem.modelSku" class="shopee-item-sku">
+                      SKU: {{ pItem.modelSku }}
+                    </span>
+                  </div>
+
+                  <div class="shopee-item-side-row">
+                    <template v-if="pItem.namaSisi && pItem.namaSisi.length">
+                      <span
+                        v-for="sideChip in pItem.namaSisi"
+                        :key="(pItem.itemId || pIdx) + '_dchip_' + sideChip"
+                        class="chip"
+                        style="padding: 1px 8px; font-size: 11px;"
+                      >
+                        {{ sideChip }}
+                      </span>
+                    </template>
+                    <span v-else class="shopee-item-no-side-badge">
+                      <span class="material-symbols-rounded" style="font-size: 12px;">block</span>
+                      <span>Tanpa Sisi Sablon</span>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="shopee-item-qty">
+                  <span>&times;{{ pItem.jumlahProduk }}</span>
+                  <span v-if="pItem.hargaSatuan > 0" class="shopee-item-price">
+                    {{ formatRupiah(pItem.hargaSatuan) }}
+                  </span>
                 </div>
               </div>
-              <div class="op-sisi-count">
-                <strong>{{ getItemSideDoneCount(order, pItem, pIdx, sisi) }}/{{ pItem.jumlahProduk }}</strong> selesai
+            </div>
+
+            <div v-if="(order.fileDesigns && order.fileDesigns.length) || order.catatan" class="shopee-order-extras">
+              <div v-if="order.fileDesigns && order.fileDesigns.length">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  @click="openFilePreview(order)"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 15px;">attach_file</span>
+                  <span>Preview File Desain ({{ order.fileDesigns.length }} File)</span>
+                </button>
+              </div>
+              <div v-if="order.catatan" class="shopee-order-note-box">
+                <span class="material-symbols-rounded">sticky_note_2</span>
+                <span><strong>Catatan:</strong> {{ order.catatan }}</span>
               </div>
             </div>
           </div>
-        </div>
+
+          <!-- BOTTOM SECTION: Preserved Operasional Controls (Done) -->
+          <div class="ops-sablon-section">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+              <div style="flex: 1 1 250px; min-width: 0;">
+                <div v-if="order.kontribusi && order.kontribusi.length" class="kontribusi-inline-row" style="margin-top: 0;">
+                  <span class="form-hint" style="font-weight: 600;">Kontribusi:</span>
+                  <span
+                    v-for="k in order.kontribusi"
+                    :key="k.uid"
+                    class="chip"
+                  >
+                    {{ k.nama }}: <strong>{{ k.qty }} pcs</strong>
+                    <span v-if="getKontribusiEntrySisi(order, k) > 0" class="chip-sisi-sub">
+                      ({{ getKontribusiEntrySisi(order, k) }} sisi)
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="op-schedule-col" style="flex: 1 1 270px; max-width: 380px;">
+                <template v-if="!isKaryawan">
+                  <div class="op-date-pair">
+                    <div class="op-date-field">
+                      <label>Mulai Kerjakan</label>
+                      <input
+                        type="date"
+                        class="form-control"
+                        :value="getDraftDate(order.id, 'tanggalMulai')"
+                        :disabled="Boolean(savingIdMap[order.id])"
+                        @input="onDateInput(order, 'tanggalMulai', $event.target.value)"
+                      />
+                    </div>
+                    <div class="op-date-field">
+                      <label>Selesai Sebelum</label>
+                      <input
+                        type="date"
+                        class="form-control"
+                        :value="getDraftDate(order.id, 'tanggalDeadline')"
+                        :disabled="Boolean(savingIdMap[order.id])"
+                        @input="onDateInput(order, 'tanggalDeadline', $event.target.value)"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    v-if="dirtyMap[order.id]"
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    :disabled="Boolean(savingIdMap[order.id])"
+                    @click="saveSingleSchedule(order)"
+                  >
+                    <span v-if="savingIdMap[order.id]" class="spinner spinner-sm"></span>
+                    <span>Simpan Jadwal</span>
+                  </button>
+                </template>
+                <div v-else class="readonly-schedule-box">
+                  <span class="chip">Mulai: {{ formatDateString(order.tanggalMulai) }}</span>
+                  <span class="chip">Deadline: {{ formatDateString(order.tanggalDeadline) }}</span>
+                </div>
+              </div>
+
+              <div class="op-action-col op-action-stack">
+                <button
+                  v-if="canUndoSelesai(order)"
+                  type="button"
+                  class="btn btn-secondary"
+                  :disabled="Boolean(savingIdMap[order.id])"
+                  @click="handleToggleSelesai(order)"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 18px;">undo</span>
+                  <span>Batal Selesai</span>
+                </button>
+                <span v-else class="form-hint" style="text-align: right;">
+                  Selesai oleh {{ order.completedByName || 'Admin' }}. Hanya Superadmin yang dapat membatalkan.
+                </span>
+              </div>
+            </div>
+
+            <!-- Progres Sablon Per Sisi (Done) -->
+            <div class="op-sisi-section" style="border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface);">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <span class="form-hint" style="font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; font-size: 11px;">
+                  Progres Sablon Per Sisi
+                </span>
+                <span v-if="getOrderLinkedSablonCount(order) > 0" class="badge-count" style="font-size: 11px; padding: 2px 8px;">
+                  {{ getOrderLinkedSablonCount(order) }} jadwal sablon
+                </span>
+              </div>
+
+              <div
+                v-for="(pItem, pIdx) in getOrderProdukItems(order)"
+                :key="(pItem.itemId || pIdx) + '_done_sisi_grp'"
+                class="op-produk-sisi-group"
+              >
+                <div v-if="getOrderProdukItems(order).length > 1" class="op-produk-sisi-head">
+                  <span class="pesanan-produk-index">#{{ pIdx + 1 }}</span>
+                  <strong>{{ pItem.namaProduk }}</strong>
+                  <span class="badge-count" style="font-size: 11px;">{{ pItem.jumlahProduk }} pcs</span>
+                  <span v-if="pItem.namaTemplateSisi" class="form-hint">({{ pItem.namaTemplateSisi }})</span>
+                </div>
+
+                <template v-if="pItem.denganSisi !== false && pItem.namaSisi && pItem.namaSisi.length">
+                  <div
+                    v-for="sisi in pItem.namaSisi"
+                    :key="(pItem.itemId || pIdx) + '_' + sisi"
+                    class="op-sisi-row"
+                  >
+                    <div class="op-sisi-label">
+                      <span class="chip">{{ sisi }}</span>
+                    </div>
+                    <div class="op-progress-wrap">
+                      <div class="op-progress-track">
+                        <div
+                          class="op-progress-fill complete"
+                          :style="{ width: getSidePercent(getItemSideDoneCount(order, pItem, pIdx, sisi), pItem.jumlahProduk) + '%' }"
+                        ></div>
+                      </div>
+                    </div>
+                    <div class="op-sisi-count">
+                      <strong>{{ getItemSideDoneCount(order, pItem, pIdx, sisi) }}/{{ pItem.jumlahProduk }}</strong> selesai
+                    </div>
+                  </div>
+                </template>
+                <div v-else class="form-hint" style="display: flex; align-items: center; gap: 6px; padding: 2px 0;">
+                  <span class="shopee-item-no-side-badge">Tanpa Sisi</span>
+                  <span>Tidak memerlukan progres sablon per sisi.</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </template>
     </div>
 
     <table-pagination
-      v-if="!loading && combinedOrderedList.length"
+      v-if="!loading && !searching && combinedOrderedList.length"
       :total-items="combinedOrderedList.length"
       :current-page="currentPage"
       :page-size="localPageSize"
@@ -690,7 +1078,7 @@
     ></table-pagination>
 
     <div
-      v-if="hasMore && !loading"
+      v-if="hasMore && !loading && !searching"
       style="padding: 12px 20px; border-top: 1px solid var(--border-color); text-align: center;"
     >
       <button type="button" class="btn btn-secondary btn-sm" @click="$emit('load-more')">
@@ -916,6 +1304,28 @@
     </div>
   </div>
 
+  <!-- Image Preview Lightbox -->
+  <div
+    v-if="lightbox.visible"
+    class="shopee-lightbox-overlay"
+    role="dialog"
+    aria-modal="true"
+    @click.self="closeImageLightbox"
+  >
+    <div class="shopee-lightbox-card">
+      <button
+        type="button"
+        class="shopee-lightbox-close"
+        aria-label="Tutup preview gambar"
+        @click="closeImageLightbox"
+      >
+        <span class="material-symbols-rounded" style="font-size: 20px;">close</span>
+      </button>
+      <img :src="lightbox.url" :alt="lightbox.caption || 'Preview produk'" class="shopee-lightbox-img" />
+      <div v-if="lightbox.caption" class="shopee-lightbox-caption">{{ lightbox.caption }}</div>
+    </div>
+  </div>
+
   <file-preview-modal
     :visible="Boolean(filePreviewOrder)"
     :title="'File Design — ' + (filePreviewOrder ? filePreviewOrder.namaPemesan : '')"
@@ -930,6 +1340,15 @@
 import { ZcpAlert } from '../services/alertService.js';
 import { ZcpPesananService } from '../services/pesananService.js';
 import { ZcpSablonService } from '../services/sablonService.js';
+
+function getOrderTimestampMs(order) {
+  if (!order || !order.createdAt) return 0;
+  if (typeof order.createdAt.toMillis === 'function') return order.createdAt.toMillis();
+  if (typeof order.createdAt.toDate === 'function') return order.createdAt.toDate().getTime();
+  if (typeof order.createdAt.seconds === 'number') return order.createdAt.seconds * 1000;
+  var parsed = Date.parse(order.createdAt);
+  return isNaN(parsed) ? 0 : parsed;
+}
 
 export default {
   name: 'OperasionalView',
@@ -977,6 +1396,7 @@ export default {
       }
     },
     loading: { type: Boolean, default: false },
+    searching: { type: Boolean, default: false },
     userRole: { type: String, default: 'superadmin' },
     currentUserUid: { type: String, default: '' },
     hasMore: { type: Boolean, default: false },
@@ -993,15 +1413,25 @@ export default {
       default: null
     }
   },
-  emits: ['notify', 'request-confirm', 'go-pesanan', 'load-more', 'request-page-size'],
+  emits: [
+    'notify',
+    'request-confirm',
+    'go-pesanan',
+    'load-more',
+    'request-page-size',
+    'query-orders',
+    'refresh-orders'
+  ],
   data: function () {
     return {
       searchQuery: '',
-      statusFilter: 'all',
+      deadlineFilter: 'all',
       kategoriFilter: '',
       asalFilter: '',
+      produkFilter: '',
       statusShopeeFilter: '',
-      sortOrder: 'oldest',
+      sortOrder: 'newest',
+      searchDebounceTimer: null,
       currentPage: 1,
       localPageSize: this.defaultPageSize,
       selectedIds: [],
@@ -1013,7 +1443,14 @@ export default {
       draftDates: {},
       dirtyMap: {},
       savingIdMap: {},
+      togglingSablonMap: {},
+      brokenImages: {},
       filePreviewOrder: null,
+      lightbox: {
+        visible: false,
+        url: '',
+        caption: ''
+      },
       kontribusiModal: {
         visible: false,
         order: null,
@@ -1023,6 +1460,12 @@ export default {
       }
     };
   },
+  beforeUnmount: function () {
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+  },
   watch: {
     defaultPageSize: function (val) {
       this.localPageSize = val;
@@ -1030,27 +1473,12 @@ export default {
     },
     showCompletedInOperasional: function (val) {
       this.currentPage = 1;
-      if (!val && this.statusFilter === 'done') {
-        this.statusFilter = 'all';
+      if (!val && this.deadlineFilter === 'done') {
+        this.deadlineFilter = 'all';
       }
-    },
-    searchQuery: function () {
-      this.currentPage = 1;
-    },
-    statusFilter: function () {
-      this.currentPage = 1;
-    },
-    kategoriFilter: function () {
-      this.currentPage = 1;
-    },
-    asalFilter: function () {
-      this.currentPage = 1;
-    },
-    statusShopeeFilter: function () {
-      this.currentPage = 1;
-    },
-    sortOrder: function () {
-      this.currentPage = 1;
+      if (this.hasActiveFilters) {
+        this.emitQueryOrders();
+      }
     },
     pesananList: {
       immediate: true,
@@ -1075,6 +1503,17 @@ export default {
     }
   },
   computed: {
+    hasActiveFilters: function () {
+      return Boolean(
+        (this.searchQuery || '').trim() ||
+          (this.deadlineFilter && this.deadlineFilter !== 'all') ||
+          this.asalFilter ||
+          this.kategoriFilter ||
+          this.produkFilter ||
+          this.statusShopeeFilter ||
+          (this.sortOrder && this.sortOrder !== 'newest')
+      );
+    },
     /**
      * Agregasi cadangan langsung dari daftar sablon yang sudah di-print
      * (memperhitungkan pembagian rata otomatis pada sisi ter-grouping).
@@ -1104,6 +1543,22 @@ export default {
         }
       }
       return totals;
+    },
+    linkedSablonCountMap: function () {
+      var map = {};
+      for (var i = 0; i < this.sablonList.length; i++) {
+        var s = this.sablonList[i];
+        var items = Array.isArray(s.pesananItems) ? s.pesananItems : [];
+        var seenInRecord = {};
+        for (var j = 0; j < items.length; j++) {
+          var pid = items[j] && items[j].pesananId;
+          if (pid && !seenInRecord[pid]) {
+            seenInRecord[pid] = true;
+            map[pid] = (map[pid] || 0) + 1;
+          }
+        }
+      }
+      return map;
     },
     activeTotalCount: function () {
       if (this.stats && typeof this.stats.activePesanan === 'number') {
@@ -1138,6 +1593,17 @@ export default {
         var st = ZcpPesananService.getDeadlineStatus(o);
         return st === 'overdue' || st === 'soon';
       }).length;
+    },
+    statusShopeeTabOptions: function () {
+      var map = {};
+      var names = [];
+      (this.statusShopeeList || []).forEach(function (st) {
+        if (st && st.namaStatus && !map[st.namaStatus]) {
+          map[st.namaStatus] = true;
+          names.push(st.namaStatus);
+        }
+      });
+      return names;
     },
     kategoriFilterOptions: function () {
       var map = {};
@@ -1176,105 +1642,64 @@ export default {
       });
       return names.sort();
     },
-    statusShopeeFilterOptions: function () {
+    produkFilterOptions: function () {
       var map = {};
       var names = [];
-      this.statusShopeeList.forEach(function (st) {
-        if (st && st.namaStatus && !map[st.namaStatus]) {
-          map[st.namaStatus] = true;
-          names.push(st.namaStatus);
+      (this.produkList || []).forEach(function (p) {
+        if (p && p.namaProduk && !map[p.namaProduk]) {
+          map[p.namaProduk] = true;
+          names.push(p.namaProduk);
         }
       });
       var self = this;
       this.pesananList.forEach(function (o) {
-        var sName = self.resolveOrderStatusShopeeName(o);
-        if (sName && !map[sName]) {
-          map[sName] = true;
-          names.push(sName);
-        }
+        self.getOrderProdukItems(o).forEach(function (it) {
+          if (it && it.namaProduk && !map[it.namaProduk]) {
+            map[it.namaProduk] = true;
+            names.push(it.namaProduk);
+          }
+        });
       });
       return names.sort();
     },
-    filteredList: function () {
-      var q = this.searchQuery.trim().toLowerCase();
-      var filter = this.statusFilter;
-      var katFilter = this.kategoriFilter;
-      var asal = this.asalFilter;
-      var shopeeFilter = this.statusShopeeFilter;
-      var self = this;
-
-      return this.pesananList.filter(function (order) {
-        if (!self.showCompletedInOperasional && order.statusSelesai) return false;
-        var deadlineStatus = ZcpPesananService.getDeadlineStatus(order);
-        var items = self.getOrderProdukItems(order);
-        var katNames = self.getOrderKategoriNames(order);
-        var shopeeName = self.resolveOrderStatusShopeeName(order);
-
-        if (filter === 'active' && order.statusSelesai) return false;
-        if (filter === 'done' && !order.statusSelesai) return false;
-        if (filter === 'overdue' && deadlineStatus !== 'overdue') return false;
-        if (filter === 'unscheduled' && (order.statusSelesai || deadlineStatus !== 'unscheduled')) {
-          return false;
-        }
-        if (katFilter && katNames.indexOf(katFilter) === -1) return false;
-        if (asal && order.namaAsalPesanan !== asal) return false;
-        if (shopeeFilter === '__empty__' && shopeeName) return false;
-        if (shopeeFilter && shopeeFilter !== '__empty__' && shopeeName !== shopeeFilter) {
-          return false;
-        }
-
-        if (!q) return true;
-        var matchPemesan = (order.namaPemesan || '').toLowerCase().indexOf(q) !== -1;
-        var matchProduk =
-          (order.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
-          items.some(function (it) {
-            return (
-              (it.namaProduk || '').toLowerCase().indexOf(q) !== -1 ||
-              (it.namaTemplateSisi || '').toLowerCase().indexOf(q) !== -1
-            );
-          });
-        var matchKategori = katNames.some(function (kName) {
-          return kName.toLowerCase().indexOf(q) !== -1;
-        });
-        var matchShopee = shopeeName.toLowerCase().indexOf(q) !== -1;
-        var matchAsal = (order.namaAsalPesanan || '').toLowerCase().indexOf(q) !== -1;
-        var matchExpedisi = (order.namaExpedisi || '').toLowerCase().indexOf(q) !== -1;
-        var matchSisi =
-          (Array.isArray(order.namaSisi) &&
-            order.namaSisi.some(function (s) {
-              return String(s).toLowerCase().indexOf(q) !== -1;
-            })) ||
-          items.some(function (it) {
-            return (
-              Array.isArray(it.namaSisi) &&
-              it.namaSisi.some(function (s) {
-                return String(s).toLowerCase().indexOf(q) !== -1;
-              })
-            );
-          });
-
-        return (
-          matchPemesan ||
-          matchProduk ||
-          matchKategori ||
-          matchShopee ||
-          matchAsal ||
-          matchExpedisi ||
-          matchSisi
-        );
+    /**
+     * Daftar langsung dari hasil server query (tanpa double-filtering client-side
+     * yang bertentangan), hanya menyaring completed jika pengaturan Superadmin menyembunyikannya.
+     */
+    visibleServerOrders: function () {
+      var showDone = this.showCompletedInOperasional;
+      return (this.pesananList || []).filter(function (order) {
+        if (!showDone && order.statusSelesai) return false;
+        return true;
       });
     },
-    activeFilteredOrders: function () {
-      var active = this.filteredList.filter(function (o) {
+    /**
+     * Pesanan aktif diurutkan paling atas berdasarkan deadline terdekat/lewat deadline,
+     * diikuti pesanan belum dijadwalkan sesuai sortOrder.
+     */
+    activeOrderedList: function () {
+      var active = this.visibleServerOrders.filter(function (o) {
         return !o.statusSelesai;
       });
-      return ZcpPesananService && ZcpPesananService.sortOrdersByCreatedAt
-        ? ZcpPesananService.sortOrdersByCreatedAt(active, this.sortOrder)
-        : active;
+      var sortDir = this.sortOrder === 'oldest' ? 1 : -1;
+      return active.slice().sort(function (a, b) {
+        var daysA = ZcpPesananService.getDaysUntilDeadline(a.tanggalDeadline);
+        var daysB = ZcpPesananService.getDaysUntilDeadline(b.tanggalDeadline);
+        var hasA = daysA !== null;
+        var hasB = daysB !== null;
+        if (hasA && hasB && daysA !== daysB) {
+          return daysA - daysB;
+        }
+        if (hasA !== hasB) {
+          return hasA ? -1 : 1;
+        }
+        return (getOrderTimestampMs(a) - getOrderTimestampMs(b)) * sortDir;
+      });
     },
-    doneFilteredOrders: function () {
-      var done = this.filteredList.filter(function (o) {
-        return o.statusSelesai;
+    doneOrderedList: function () {
+      if (!this.showCompletedInOperasional) return [];
+      var done = this.visibleServerOrders.filter(function (o) {
+        return Boolean(o.statusSelesai);
       });
       return ZcpPesananService && ZcpPesananService.sortOrdersByCreatedAt
         ? ZcpPesananService.sortOrdersByCreatedAt(done, this.sortOrder)
@@ -1287,7 +1712,7 @@ export default {
       return this.userRole === 'superadmin';
     },
     combinedOrderedList: function () {
-      return this.activeFilteredOrders.concat(this.doneFilteredOrders);
+      return this.activeOrderedList.concat(this.doneOrderedList);
     },
     paginatedCombinedList: function () {
       if (this.localPageSize === 'all') return this.combinedOrderedList;
@@ -1302,21 +1727,21 @@ export default {
     },
     paginatedDoneOrders: function () {
       return this.paginatedCombinedList.filter(function (o) {
-        return o.statusSelesai;
+        return Boolean(o.statusSelesai);
       });
     },
-    allFilteredIds: function () {
-      return this.filteredList.map(function (o) {
+    allVisibleIds: function () {
+      return this.combinedOrderedList.map(function (o) {
         return o.id;
       });
     },
     allSelected: function () {
-      if (!this.filteredList.length) return false;
+      if (!this.combinedOrderedList.length) return false;
       var selectedMap = {};
       this.selectedIds.forEach(function (id) {
         selectedMap[id] = true;
       });
-      return this.filteredList.every(function (o) {
+      return this.combinedOrderedList.every(function (o) {
         return Boolean(selectedMap[o.id]);
       });
     },
@@ -1352,7 +1777,7 @@ export default {
       });
     },
     kontribusiModalExceeds: function () {
-      var target = Number(this.kontribusiModal.order && this.kontribusiModal.order.jumlahProduk) || 0;
+      var target = this.getOrderTotalQty(this.kontribusiModal.order);
       if (this.kontribusiDraftTotal > target) return true;
       if (this.kontribusiModalIsMulti) {
         return this.kontribusiPerItemSummary.some(function (it) {
@@ -1375,6 +1800,300 @@ export default {
     }
   },
   methods: {
+    buildServerQueryFilters: function () {
+      var df = this.deadlineFilter || 'all';
+      var mappedStatusFilter = 'all';
+      var mappedDeadlineFilter = 'all';
+      if (df === 'active') {
+        mappedStatusFilter = 'active';
+        mappedDeadlineFilter = 'all';
+      } else if (df === 'done') {
+        mappedStatusFilter = 'done';
+        mappedDeadlineFilter = 'done';
+      } else if (df === 'overdue' || df === 'soon' || df === 'normal' || df === 'unscheduled') {
+        mappedStatusFilter = 'active';
+        mappedDeadlineFilter = df;
+      }
+      return {
+        search: (this.searchQuery || '').trim(),
+        statusFilter: mappedStatusFilter,
+        showCompleted: Boolean(this.showCompletedInOperasional),
+        asal: this.asalFilter || '',
+        kategori: this.kategoriFilter || '',
+        produk: this.produkFilter || '',
+        statusShopee: this.statusShopeeFilter || '',
+        deadlineFilter: mappedDeadlineFilter,
+        sortOrder: this.sortOrder || 'newest'
+      };
+    },
+    emitQueryOrders: function () {
+      this.currentPage = 1;
+      this.$emit('query-orders', this.buildServerQueryFilters());
+    },
+    refreshAfterMutation: function () {
+      if (this.hasActiveFilters) {
+        this.$emit('query-orders', this.buildServerQueryFilters());
+      } else {
+        this.$emit('refresh-orders');
+      }
+    },
+    selectStatusTab: function (statusVal) {
+      if (this.statusShopeeFilter === statusVal) return;
+      this.statusShopeeFilter = statusVal;
+      this.emitQueryOrders();
+    },
+    onFilterChange: function () {
+      this.emitQueryOrders();
+    },
+    onSearchInput: function () {
+      var self = this;
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+      }
+      this.searchDebounceTimer = setTimeout(function () {
+        self.searchDebounceTimer = null;
+        self.emitQueryOrders();
+      }, 350);
+    },
+    onSearchEnter: function () {
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
+      this.emitQueryOrders();
+    },
+    clearSearch: function () {
+      this.searchQuery = '';
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
+      this.emitQueryOrders();
+    },
+    resetFilters: function () {
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
+      this.searchQuery = '';
+      this.deadlineFilter = 'all';
+      this.asalFilter = '';
+      this.kategoriFilter = '';
+      this.produkFilter = '';
+      this.statusShopeeFilter = '';
+      this.sortOrder = 'newest';
+      this.emitQueryOrders();
+    },
+    findMatchedMasterProduk: function (item) {
+      if (!item || !Array.isArray(this.produkList)) return null;
+      var pid = String(item.produkId || '').trim();
+      var shopeeItemId = String(item.shopeeItemId || '').trim();
+      var normName = String(item.namaProduk || '').trim().toLowerCase();
+      for (var i = 0; i < this.produkList.length; i++) {
+        var p = this.produkList[i];
+        if (!p) continue;
+        if (pid && p.id === pid) return p;
+      }
+      if (shopeeItemId) {
+        for (var j = 0; j < this.produkList.length; j++) {
+          var p2 = this.produkList[j];
+          if (p2 && Array.isArray(p2.shopeeItemIds) && p2.shopeeItemIds.indexOf(shopeeItemId) !== -1) {
+            return p2;
+          }
+        }
+      }
+      if (normName) {
+        for (var k = 0; k < this.produkList.length; k++) {
+          var p3 = this.produkList[k];
+          if (p3 && String(p3.namaProduk || '').trim().toLowerCase() === normName) {
+            return p3;
+          }
+        }
+      }
+      return null;
+    },
+    findMatchedMasterTemplate: function (prod, item) {
+      if (!prod || !Array.isArray(prod.templateSisi) || !item) return null;
+      var tid = String(item.templateSisiId || '').trim();
+      var modelId = String(item.shopeeModelId || '').trim();
+      var normTpl = String(item.namaTemplateSisi || '').trim().toLowerCase();
+      var normModel = String(item.shopeeModelName || '').trim().toLowerCase();
+      for (var i = 0; i < prod.templateSisi.length; i++) {
+        var tpl = prod.templateSisi[i];
+        if (!tpl) continue;
+        if (tid && tpl.id === tid) return tpl;
+      }
+      if (modelId) {
+        for (var j = 0; j < prod.templateSisi.length; j++) {
+          var tpl2 = prod.templateSisi[j];
+          if (tpl2 && Array.isArray(tpl2.shopeeModelIds) && tpl2.shopeeModelIds.indexOf(modelId) !== -1) {
+            return tpl2;
+          }
+        }
+      }
+      for (var k = 0; k < prod.templateSisi.length; k++) {
+        var tpl3 = prod.templateSisi[k];
+        if (!tpl3) continue;
+        var tplName = String(tpl3.namaTemplate || '').trim().toLowerCase();
+        if (tplName && (tplName === normTpl || tplName === normModel)) {
+          return tpl3;
+        }
+      }
+      return null;
+    },
+    resolveItemImage: function (item) {
+      if (!item) return '';
+      var candidates = [];
+      if (typeof item.imageUrl === 'string' && item.imageUrl.trim()) {
+        candidates.push(item.imageUrl.trim());
+      }
+      var prod = this.findMatchedMasterProduk(item);
+      if (prod) {
+        var tpl = this.findMatchedMasterTemplate(prod, item);
+        if (tpl && typeof tpl.imageUrl === 'string' && tpl.imageUrl.trim()) {
+          candidates.push(tpl.imageUrl.trim());
+        }
+        if (Array.isArray(prod.images) && prod.images.length && typeof prod.images[0] === 'string' && prod.images[0].trim()) {
+          candidates.push(prod.images[0].trim());
+        }
+        if (typeof prod.imageUrl === 'string' && prod.imageUrl.trim()) {
+          candidates.push(prod.imageUrl.trim());
+        }
+      }
+      for (var i = 0; i < candidates.length; i++) {
+        var url = candidates[i];
+        if (url && !this.brokenImages[url]) {
+          return url;
+        }
+      }
+      return '';
+    },
+    markImageBroken: function (url) {
+      if (!url) return;
+      this.brokenImages = Object.assign({}, this.brokenImages, (function () {
+        var obj = {};
+        obj[url] = true;
+        return obj;
+      })());
+    },
+    openImageLightbox: function (url, caption) {
+      if (!url) return;
+      this.lightbox = {
+        visible: true,
+        url: url,
+        caption: caption || ''
+      };
+    },
+    closeImageLightbox: function () {
+      this.lightbox.visible = false;
+      this.lightbox.url = '';
+      this.lightbox.caption = '';
+    },
+    getItemVariantAttributesList: function (item) {
+      var attrs =
+        item && item.variantAttributes && typeof item.variantAttributes === 'object'
+          ? item.variantAttributes
+          : null;
+      if (!attrs || !Object.keys(attrs).length) {
+        var prod = this.findMatchedMasterProduk(item);
+        var tpl = this.findMatchedMasterTemplate(prod, item);
+        if (tpl && tpl.variantAttributes && typeof tpl.variantAttributes === 'object') {
+          attrs = tpl.variantAttributes;
+        }
+      }
+      if (!attrs) return [];
+      var out = [];
+      Object.keys(attrs).forEach(function (k) {
+        var cleanKey = String(k || '').trim();
+        var cleanVal = String(attrs[k] || '').trim();
+        if (cleanKey && cleanVal) {
+          out.push({ key: cleanKey, value: cleanVal });
+        }
+      });
+      return out;
+    },
+    getShopeeStatusPillClass: function (statusName) {
+      var s = String(statusName || '').trim().toLowerCase();
+      if (!s) return 'is-default';
+      if (s.indexOf('perlu dikirim') !== -1 || s.indexOf('ready_to_ship') !== -1) {
+        return 'is-perlu-dikirim';
+      }
+      if (s.indexOf('diproses') !== -1 || s.indexOf('proses') !== -1 || s.indexOf('processed') !== -1) {
+        return 'is-diproses';
+      }
+      if (s.indexOf('dikirim') !== -1 || s.indexOf('shipped') !== -1 || s.indexOf('kirim') !== -1) {
+        return 'is-dikirim';
+      }
+      if (s.indexOf('selesai') !== -1 || s.indexOf('completed') !== -1) {
+        return 'is-selesai';
+      }
+      if (s.indexOf('batal') !== -1 || s.indexOf('cancel') !== -1 || s.indexOf('retur') !== -1) {
+        return 'is-dibatalkan';
+      }
+      return 'is-default';
+    },
+    copyOrderSn: async function (sn) {
+      var text = String(sn || '').trim();
+      if (!text) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        this.$emit('notify', {
+          type: 'success',
+          message: 'No. Pesanan ' + text + ' disalin.'
+        });
+      } catch (err) {
+        this.$emit('notify', {
+          type: 'error',
+          message: 'Gagal menyalin No. Pesanan.'
+        });
+      }
+    },
+    formatRupiah: function (val) {
+      var num = Number(val) || 0;
+      return 'Rp' + Math.round(num).toLocaleString('id-ID');
+    },
+    getOrderLinkedSablonCount: function (order) {
+      if (!order || !order.id) return 0;
+      return this.linkedSablonCountMap[order.id] || 0;
+    },
+    hasOrderAnySide: function (order) {
+      return this.getOrderProdukItems(order).some(function (it) {
+        return it.denganSisi !== false && Array.isArray(it.namaSisi) && it.namaSisi.length > 0;
+      });
+    },
+    onToggleAnggapSablonSelesai: async function (order) {
+      if (this.isKaryawan || !order || order.statusSelesai || this.togglingSablonMap[order.id]) return;
+      var nextVal = !order.anggapSablonSelesai;
+      this.togglingSablonMap[order.id] = true;
+      try {
+        await ZcpPesananService.toggleAnggapSablonSelesai(order.id, nextVal, order);
+        this.$emit('notify', {
+          type: nextVal ? 'success' : 'info',
+          message: nextVal
+            ? 'Semua sablon "' + order.namaPemesan + '" dianggap selesai (100%).'
+            : 'Mode anggap sablon selesai untuk "' + order.namaPemesan + '" dinonaktifkan.'
+        });
+        this.refreshAfterMutation();
+      } catch (err) {
+        this.$emit('notify', {
+          type: 'error',
+          message: (err && err.message) || 'Gagal mengubah status anggap sablon selesai.'
+        });
+      } finally {
+        this.togglingSablonMap[order.id] = false;
+      }
+    },
     onLocalPageSizeChange: function (val) {
       this.localPageSize = val;
       this.$emit('request-page-size', val);
@@ -1394,11 +2113,11 @@ export default {
       if (this.allSelected) {
         this.selectedIds = [];
       } else {
-        this.selectedIds = this.allFilteredIds.slice();
+        this.selectedIds = this.allVisibleIds.slice();
       }
     },
     selectAllActiveOnly: function () {
-      this.selectedIds = this.activeFilteredOrders.map(function (o) {
+      this.selectedIds = this.activeOrderedList.map(function (o) {
         return o.id;
       });
     },
@@ -1449,6 +2168,7 @@ export default {
           type: 'success',
           message: 'Jadwal pesanan "' + order.namaPemesan + '" berhasil disimpan.'
         });
+        this.refreshAfterMutation();
       } catch (err) {
         this.$emit('notify', {
           type: 'error',
@@ -1496,6 +2216,7 @@ export default {
           type: 'success',
           message: 'Jadwal ' + targetCount + ' pesanan berhasil diperbarui sekaligus.'
         });
+        this.refreshAfterMutation();
       } catch (err) {
         this.$emit('notify', {
           type: 'error',
@@ -1550,6 +2271,7 @@ export default {
             ? 'Status Shopee ' + targetCount + ' pesanan diubah ke "' + namaStatusShopee + '".'
             : 'Status Shopee ' + targetCount + ' pesanan berhasil dikosongkan.'
         });
+        this.refreshAfterMutation();
       } catch (err) {
         this.$emit('notify', {
           type: 'error',
@@ -1593,26 +2315,24 @@ export default {
               itemId: 'item_1',
               produkId: order.produkId || '',
               namaProduk: order.namaProduk || '',
+              imageUrl: order.imageUrl || '',
               kategoriId: order.kategoriId || '',
               namaKategori: order.namaKategori || '',
               templateSisiId: order.templateSisiId || '',
               namaTemplateSisi: order.namaTemplateSisi || '',
+              denganSisi: Array.isArray(order.namaSisi) ? order.namaSisi.length > 0 : false,
               namaSisi: Array.isArray(order.namaSisi) ? order.namaSisi : [],
-              jumlahProduk: Number(order.jumlahProduk) || 0
+              jumlahProduk: Number(order.jumlahProduk) || 0,
+              variantAttributes: {},
+              modelSku: '',
+              hargaSatuan: 0
             }
           ]
         : [];
     },
     resolveItemKategoriName: function (item, order) {
       if (!item) return '';
-      var matchedProd = null;
-      for (var i = 0; i < this.produkList.length; i++) {
-        var p = this.produkList[i];
-        if ((item.produkId && p.id === item.produkId) || (item.namaProduk && p.namaProduk === item.namaProduk)) {
-          matchedProd = p;
-          break;
-        }
-      }
+      var matchedProd = this.findMatchedMasterProduk(item);
       if (matchedProd) {
         var fromProd = this.resolveKategoriByIdOrName(matchedProd.kategoriId, matchedProd.namaKategori);
         if (fromProd) return fromProd;
@@ -1934,6 +2654,7 @@ export default {
             (targetSisi > 0 ? ' • ' + totalSisiSaved + '/' + targetSisi + ' sisi' : '') +
             ').'
         });
+        this.refreshAfterMutation();
       } catch (err) {
         var msg = (err && err.message) || 'Gagal menyimpan kontribusi.';
         this.kontribusiModal.error = msg;
@@ -1946,6 +2667,7 @@ export default {
     },
     handleToggleSelesai: async function (order) {
       var self = this;
+      var totalQty = this.getOrderTotalQty(order);
 
       if (order.statusSelesai) {
         if (!this.canUndoSelesai()) {
@@ -1969,6 +2691,7 @@ export default {
               type: 'info',
               message: 'Pesanan "' + order.namaPemesan + '" dikembalikan ke daftar aktif.'
             });
+            self.refreshAfterMutation();
           }
         });
         return;
@@ -1981,7 +2704,7 @@ export default {
             'Total kontribusi karyawan baru ' +
               cur +
               ' dari ' +
-              order.jumlahProduk +
+              totalQty +
               ' pcs. Klik tombol "Atur Kontribusi" dan pastikan jumlahnya sama dengan qty pesanan sebelum menandai Selesai.',
             'Kontribusi Belum Lengkap'
           );
@@ -1990,7 +2713,7 @@ export default {
             type: 'error',
             message:
               'Atur kontribusi karyawan hingga total = ' +
-              order.jumlahProduk +
+              totalQty +
               ' pcs terlebih dahulu.'
           });
         }
@@ -2002,7 +2725,7 @@ export default {
       var orderItems = this.getOrderProdukItems(order);
       for (var idx = 0; idx < orderItems.length; idx++) {
         var oItem = orderItems[idx];
-        var oSides = Array.isArray(oItem.namaSisi) ? oItem.namaSisi : [];
+        var oSides = oItem.denganSisi !== false && Array.isArray(oItem.namaSisi) ? oItem.namaSisi : [];
         for (var j = 0; j < oSides.length; j++) {
           var sideName = oSides[j];
           var done = this.getItemSideDoneCount(order, oItem, idx, sideName);
@@ -2026,7 +2749,7 @@ export default {
         '" (' +
         order.namaProduk +
         ' - ' +
-        order.jumlahProduk +
+        totalQty +
         ' pcs) sebagai Selesai?\n\nKontribusi tercatat: ' +
         kontribText +
         '.' +
@@ -2047,6 +2770,7 @@ export default {
             type: 'success',
             message: 'Pesanan "' + order.namaPemesan + '" ditandai selesai & masuk ke Gaji / Borongan.'
           });
+          self.refreshAfterMutation();
         }
       });
     }

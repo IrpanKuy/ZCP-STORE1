@@ -66,18 +66,145 @@ function normalizeNonNegativeNumber(raw, allowNull) {
   return Math.round(n);
 }
 
-function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi) {
+function normalizeImagesArray(rawImages, fallbackImageUrl) {
+  var list = Array.isArray(rawImages)
+    ? rawImages
+    : typeof rawImages === 'string' && rawImages.trim()
+      ? [rawImages]
+      : [];
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var url = typeof list[i] === 'string' ? list[i].trim() : '';
+    if (!url) continue;
+    if (!seen[url]) {
+      seen[url] = true;
+      out.push(url);
+      if (out.length >= 12) break;
+    }
+  }
+  if (!out.length) {
+    var fallback = typeof fallbackImageUrl === 'string' ? fallbackImageUrl.trim() : '';
+    if (fallback) {
+      out.push(fallback);
+    }
+  }
+  return out;
+}
+
+function normalizeTierValues(raw) {
+  var list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',')
+      : [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var v = String(list[i] || '').trim();
+    if (v) out.push(v);
+  }
+  return out;
+}
+
+function normalizeVariantGroups(rawGroups) {
+  if (!Array.isArray(rawGroups)) return [];
+  var seenGroup = {};
+  var out = [];
+  for (var i = 0; i < rawGroups.length; i++) {
+    var g = rawGroups[i] || {};
+    var name = String(g.name || g.namaGroup || '').trim();
+    if (!name) continue;
+    var key = name.toLowerCase();
+    if (seenGroup[key]) continue;
+    seenGroup[key] = true;
+
+    var rawOpts = Array.isArray(g.options)
+      ? g.options
+      : Array.isArray(g.option_list)
+        ? g.option_list
+        : typeof g.optionsText === 'string'
+          ? g.optionsText.split(',')
+          : [];
+
+    var seenOpt = {};
+    var opts = [];
+    for (var j = 0; j < rawOpts.length; j++) {
+      var item = rawOpts[j];
+      var label = '';
+      var imageUrl = '';
+      if (typeof item === 'string') {
+        label = item.trim();
+      } else if (item && typeof item === 'object') {
+        label = String(item.label || item.option || item.name || '').trim();
+        if (typeof item.imageUrl === 'string') {
+          imageUrl = item.imageUrl.trim();
+        } else if (item.image && typeof item.image.image_url === 'string') {
+          imageUrl = item.image.image_url.trim();
+        }
+      }
+      if (!label) continue;
+      var optKey = label.toLowerCase();
+      if (seenOpt[optKey] !== undefined) {
+        if (!opts[seenOpt[optKey]].imageUrl && imageUrl) {
+          opts[seenOpt[optKey]].imageUrl = imageUrl;
+        }
+        continue;
+      }
+      seenOpt[optKey] = opts.length;
+      opts.push({
+        label: label,
+        imageUrl: imageUrl
+      });
+    }
+
+    if (!opts.length) continue;
+    out.push({
+      name: name,
+      options: opts
+    });
+  }
+  return out;
+}
+
+function normalizeVariantAttributes(rawAttrs) {
+  if (!rawAttrs || typeof rawAttrs !== 'object' || Array.isArray(rawAttrs)) return {};
+  var out = {};
+  Object.keys(rawAttrs).forEach(function (k) {
+    var cleanKey = String(k || '').trim();
+    var cleanVal = String(rawAttrs[k] || '').trim();
+    if (cleanKey && cleanVal) {
+      out[cleanKey] = cleanVal;
+    }
+  });
+  return out;
+}
+
+function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi, productDenganSisi) {
   var list = Array.isArray(rawTemplates) ? rawTemplates : [];
+  var prodSisiFlag = typeof productDenganSisi === 'boolean' ? productDenganSisi : true;
   var result = [];
   for (var i = 0; i < list.length; i++) {
     var tpl = list[i] || {};
     var namaTemplate = String(tpl.namaTemplate || '').trim();
-    var sisiList = normalizeSisiList(tpl.sisiList);
-    if (!namaTemplate || !sisiList.length) continue;
+    if (!namaTemplate) continue;
+    var tplDenganSisi = !prodSisiFlag
+      ? false
+      : typeof tpl.denganSisi === 'boolean'
+        ? tpl.denganSisi
+        : true;
+    var sisiList = tplDenganSisi ? normalizeSisiList(tpl.sisiList) : [];
+    if (tplDenganSisi && !sisiList.length) continue;
     result.push({
       id: String(tpl.id || '').trim() || 'tpl_' + (i + 1),
       namaTemplate: namaTemplate,
+      denganSisi: tplDenganSisi,
       sisiList: sisiList,
+      imageUrl: typeof tpl.imageUrl === 'string' ? tpl.imageUrl.trim() : '',
+      variantAttributes: normalizeVariantAttributes(tpl.variantAttributes),
+      tierValues: normalizeTierValues(tpl.tierValues),
+      modelSku: String(tpl.modelSku || '').trim(),
+      price: normalizeNonNegativeNumber(tpl.price, false),
+      stock: normalizeNonNegativeNumber(tpl.stock, false),
       hppPerPcs: normalizeNonNegativeNumber(tpl.hppPerPcs, true),
       shopeeModelIds: normalizeStringIdArray(tpl.shopeeModelIds),
       shopeeKeywords: normalizeStringIdArray(tpl.shopeeKeywords),
@@ -85,13 +212,20 @@ function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi) {
     });
   }
 
-  if (!result.length) {
+  if (!result.length && prodSisiFlag) {
     var fallbackSides = normalizeSisiList(legacyNamaSisi);
     if (fallbackSides.length) {
       result.push({
         id: 'tpl_legacy',
         namaTemplate: 'Default',
+        denganSisi: true,
         sisiList: fallbackSides,
+        imageUrl: '',
+        variantAttributes: {},
+        tierValues: [],
+        modelSku: '',
+        price: 0,
+        stock: 0,
         hppPerPcs: null,
         shopeeModelIds: [],
         shopeeKeywords: [],
@@ -105,7 +239,7 @@ function normalizeTemplateSisiList(rawTemplates, legacyNamaSisi) {
 function flattenTemplateSides(templateSisi) {
   var combined = [];
   (templateSisi || []).forEach(function (tpl) {
-    if (tpl && Array.isArray(tpl.sisiList)) {
+    if (tpl && tpl.denganSisi !== false && Array.isArray(tpl.sisiList)) {
       combined = combined.concat(tpl.sisiList);
     }
   });
@@ -115,19 +249,32 @@ function flattenTemplateSides(templateSisi) {
 function mapProdukDoc(doc) {
   var data = doc.data() || {};
   var legacySides = Array.isArray(data.namaSisi) ? data.namaSisi : [];
-  var templateSisi = normalizeTemplateSisiList(data.templateSisi, legacySides);
-  var namaSisi = flattenTemplateSides(templateSisi);
+  var denganSisi =
+    typeof data.denganSisi === 'boolean' ? data.denganSisi : true;
+  var images = normalizeImagesArray(data.images, data.imageUrl);
+  var imageUrl = images[0] || '';
+  var templateSisi = normalizeTemplateSisiList(data.templateSisi, legacySides, denganSisi);
+  var namaSisi = denganSisi ? flattenTemplateSides(templateSisi) : [];
   return {
     id: doc.id,
     namaProduk: data.namaProduk || '',
     kategoriId: data.kategoriId || '',
     namaKategori: data.namaKategori || '',
+    imageUrl: imageUrl,
+    images: images,
+    denganSisi: denganSisi,
+    variantGroups: normalizeVariantGroups(data.variantGroups),
     hppDefault: normalizeNonNegativeNumber(data.hppDefault, false),
     shopeeItemIds: normalizeStringIdArray(data.shopeeItemIds),
     shopeeKeywords: normalizeStringIdArray(data.shopeeKeywords),
     autoCreatedFromShopee: Boolean(data.autoCreatedFromShopee),
     templateSisi: templateSisi,
-    namaSisi: namaSisi.length ? namaSisi : normalizeSisiList(legacySides),
+    namaSisi:
+      !denganSisi
+        ? []
+        : namaSisi.length
+          ? namaSisi
+          : normalizeSisiList(legacySides),
     createdAt: data.createdAt || null,
     updatedAt: data.updatedAt || null
   };
@@ -139,6 +286,8 @@ function validateProdukPayload(payload) {
     throw new Error('Nama produk wajib diisi.');
   }
 
+  var denganSisi =
+    typeof payload.denganSisi === 'boolean' ? payload.denganSisi : true;
   var rawTemplates = Array.isArray(payload.templateSisi) ? payload.templateSisi : [];
   var seenTemplates = {};
   var cleanTemplates = [];
@@ -147,23 +296,35 @@ function validateProdukPayload(payload) {
     var tpl = rawTemplates[i] || {};
     var namaTemplate = String(tpl.namaTemplate || '').trim();
     if (!namaTemplate) {
-      throw new Error('Nama template sisi ke-' + (i + 1) + ' wajib diisi.');
+      throw new Error('Nama varian / template ke-' + (i + 1) + ' wajib diisi.');
     }
     var tplLower = namaTemplate.toLowerCase();
     if (seenTemplates[tplLower]) {
-      throw new Error('Nama template sisi "' + namaTemplate + '" tidak boleh duplikat.');
+      throw new Error('Nama varian / template "' + namaTemplate + '" tidak boleh duplikat.');
     }
     seenTemplates[tplLower] = true;
 
-    var sisiList = normalizeSisiList(tpl.sisiList);
-    if (!sisiList.length) {
+    var tplDenganSisi = !denganSisi
+      ? false
+      : typeof tpl.denganSisi === 'boolean'
+        ? tpl.denganSisi
+        : true;
+    var sisiList = tplDenganSisi ? normalizeSisiList(tpl.sisiList) : [];
+    if (tplDenganSisi && !sisiList.length) {
       throw new Error('Template sisi "' + namaTemplate + '" wajib memiliki minimal 1 sisi.');
     }
 
     cleanTemplates.push({
       id: String(tpl.id || '').trim() || 'tpl_' + Date.now() + '_' + i,
       namaTemplate: namaTemplate,
+      denganSisi: tplDenganSisi,
       sisiList: sisiList,
+      imageUrl: typeof tpl.imageUrl === 'string' ? tpl.imageUrl.trim() : '',
+      variantAttributes: normalizeVariantAttributes(tpl.variantAttributes),
+      tierValues: normalizeTierValues(tpl.tierValues),
+      modelSku: String(tpl.modelSku || '').trim(),
+      price: normalizeNonNegativeNumber(tpl.price, false),
+      stock: normalizeNonNegativeNumber(tpl.stock, false),
       hppPerPcs: normalizeNonNegativeNumber(tpl.hppPerPcs, true),
       shopeeModelIds: normalizeStringIdArray(tpl.shopeeModelIds),
       shopeeKeywords: normalizeStringIdArray(tpl.shopeeKeywords),
@@ -171,8 +332,12 @@ function validateProdukPayload(payload) {
     });
   }
 
-  // Fallback bila pemanggil lama (mis. AI) hanya mengirim namaSisi
-  if (!cleanTemplates.length) {
+  if (cleanTemplates.length > 200) {
+    throw new Error('Maksimal 200 varian/template per produk.');
+  }
+
+  // Fallback bila pemanggil lama (mis. AI) hanya mengirim namaSisi saat denganSisi === true
+  if (denganSisi && !cleanTemplates.length) {
     var legacySides = normalizeSisiList(payload.namaSisi);
     if (!legacySides.length) {
       throw new Error('Minimal harus ada 1 template sisi beserta sisinya.');
@@ -180,7 +345,14 @@ function validateProdukPayload(payload) {
     cleanTemplates.push({
       id: 'tpl_' + Date.now(),
       namaTemplate: 'Default',
+      denganSisi: true,
       sisiList: legacySides,
+      imageUrl: '',
+      variantAttributes: {},
+      tierValues: [],
+      modelSku: '',
+      price: 0,
+      stock: 0,
       hppPerPcs: null,
       shopeeModelIds: [],
       shopeeKeywords: [],
@@ -188,11 +360,22 @@ function validateProdukPayload(payload) {
     });
   }
 
-  var namaSisi = flattenTemplateSides(cleanTemplates);
+  var namaSisi = denganSisi ? flattenTemplateSides(cleanTemplates) : [];
+  if (namaSisi.length > 200) {
+    throw new Error('Total sisi unik maksimal 200 per produk.');
+  }
+
+  var images = normalizeImagesArray(payload.images, payload.imageUrl);
+  var imageUrl = images[0] || '';
+
   return {
     namaProduk: namaProduk,
     kategoriId: String(payload.kategoriId || '').trim(),
     namaKategori: String(payload.namaKategori || '').trim(),
+    imageUrl: imageUrl,
+    images: images,
+    denganSisi: denganSisi,
+    variantGroups: normalizeVariantGroups(payload.variantGroups),
     hppDefault: normalizeNonNegativeNumber(payload.hppDefault, false),
     shopeeItemIds: normalizeStringIdArray(payload.shopeeItemIds),
     shopeeKeywords: normalizeStringIdArray(payload.shopeeKeywords),
@@ -221,7 +404,9 @@ function formatDate(timestamp) {
 export const ZcpMasterService = {
   formatDate: formatDate,
   normalizeSisiList: normalizeSisiList,
+  normalizeImagesArray: normalizeImagesArray,
   normalizeTemplateSisiList: normalizeTemplateSisiList,
+  normalizeVariantGroups: normalizeVariantGroups,
   flattenTemplateSides: flattenTemplateSides,
 
   fetchProduk: async function () {
@@ -311,6 +496,10 @@ export const ZcpMasterService = {
       namaProduk: clean.namaProduk,
       kategoriId: clean.kategoriId,
       namaKategori: clean.namaKategori,
+      imageUrl: clean.imageUrl,
+      images: clean.images,
+      denganSisi: clean.denganSisi,
+      variantGroups: clean.variantGroups,
       hppDefault: clean.hppDefault,
       shopeeItemIds: clean.shopeeItemIds,
       shopeeKeywords: clean.shopeeKeywords,
@@ -352,6 +541,10 @@ export const ZcpMasterService = {
       namaProduk: clean.namaProduk,
       kategoriId: clean.kategoriId,
       namaKategori: clean.namaKategori,
+      imageUrl: clean.imageUrl,
+      images: clean.images,
+      denganSisi: clean.denganSisi,
+      variantGroups: clean.variantGroups,
       hppDefault: clean.hppDefault,
       shopeeItemIds: clean.shopeeItemIds,
       shopeeKeywords: clean.shopeeKeywords,
@@ -395,6 +588,40 @@ export const ZcpMasterService = {
         details: 'Menghapus master produk'
       });
     }
+  },
+
+  deleteAllProduk: async function () {
+    var db = getDbOrThrow();
+    var actor =
+      (ZcpActivityLogService && ZcpActivityLogService.getCurrentActor()) || {};
+    if (actor.role !== 'superadmin') {
+      throw new Error('Hanya Superadmin yang dapat menghapus seluruh data Master Produk.');
+    }
+
+    var snap = await db.collection(PRODUK_COLLECTION).get();
+    var docs = snap.docs || [];
+    var total = docs.length;
+    var CHUNK_SIZE = 400;
+
+    for (var i = 0; i < total; i += CHUNK_SIZE) {
+      var chunk = docs.slice(i, i + CHUNK_SIZE);
+      var batch = db.batch();
+      for (var j = 0; j < chunk.length; j++) {
+        batch.delete(chunk[j].ref);
+      }
+      await batch.commit();
+    }
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'DELETE',
+        module: 'Master Produk',
+        targetName: 'Semua Master Produk',
+        details: 'Menghapus seluruh ' + total + ' data master produk dari database'
+      });
+    }
+
+    return { deletedCount: total };
   },
 
   subscribeExpedisi: function (onData, onError) {

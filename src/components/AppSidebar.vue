@@ -32,7 +32,7 @@
         :key="item.key"
         type="button"
         class="nav-item"
-        :class="{ active: currentPage === item.key || (item.key === 'sablon' && currentPage === 'sablon-form') }"
+        :class="{ active: currentPage === item.key || (item.key === 'sablon' && currentPage === 'sablon-form') || (item.key === 'master-data' && currentPage === 'master-produk-form') }"
         @click="selectPage(item.key)"
       >
         <span class="nav-item-left">

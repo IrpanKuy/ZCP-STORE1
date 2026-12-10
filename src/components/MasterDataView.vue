@@ -178,9 +178,12 @@
     :kategori-produk-list="kategoriProdukList"
     :loading="loadingProduk"
     :default-page-size="defaultPageSize"
+    :user-role="userRole"
     @notify="$emit('notify', $event)"
     @request-confirm="$emit('request-confirm', $event)"
     @changed="$emit('refresh-produk')"
+    @open-create-produk="$emit('open-create-produk')"
+    @open-edit-produk="$emit('open-edit-produk', $event)"
   ></master-produk-panel>
 
   <master-kategori-produk-panel
@@ -345,6 +348,10 @@ export default {
     defaultPageSize: {
       type: [Number, String],
       default: 10
+    },
+    userRole: {
+      type: String,
+      default: 'superadmin'
     }
   },
   emits: [
@@ -357,7 +364,9 @@ export default {
     'refresh-status-shopee',
     'refresh-group-sablon',
     'refresh-helper',
-    'refresh-tugas-helper'
+    'refresh-tugas-helper',
+    'open-create-produk',
+    'open-edit-produk'
   ],
   data: function () {
     return {

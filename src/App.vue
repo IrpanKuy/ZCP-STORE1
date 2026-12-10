@@ -118,6 +118,7 @@
         :group-sablon-list="groupSablonList"
         :stats="pesananStats"
         :loading="loadingPesanan"
+        :searching="loadingPesananQuery"
         :drive-ready="driveReady"
         :user-role="user.role"
         :has-more="hasMorePesanan"
@@ -131,6 +132,8 @@
         @refresh-group-sablon="loadMasterGroupSablon"
         @load-more="loadMorePesanan"
         @request-page-size="onRequestPesananPageSize"
+        @query-orders="onQueryPesananServer"
+        @refresh-orders="onRefreshOrders"
         @sync-shopee="runShopeeSync({ source: 'manual_pesanan' })"
         @open-profit-shopee="navigatePage('profit-shopee')"
       ></pesanan-view>
@@ -146,6 +149,7 @@
         :staff-list="staffList"
         :stats="pesananStats"
         :loading="loadingPesanan"
+        :searching="loadingPesananQuery"
         :user-role="user.role"
         :current-user-uid="user.uid"
         :has-more="hasMorePesanan"
@@ -156,6 +160,8 @@
         @go-pesanan="navigatePage('pesanan')"
         @load-more="loadMorePesanan"
         @request-page-size="onRequestPesananPageSize"
+        @query-orders="onQueryOperasionalServer"
+        @refresh-orders="onRefreshOrders"
       ></operasional-view>
 
       <sablon-view
@@ -261,6 +267,7 @@
         :loading-helper="loadingHelper"
         :loading-tugas-helper="loadingTugasHelper"
         :default-page-size="defaultPageSize"
+        :user-role="user.role"
         @notify="addToast"
         @request-confirm="openConfirm"
         @refresh-produk="loadMasterProduk"
@@ -271,7 +278,21 @@
         @refresh-group-sablon="loadMasterGroupSablon"
         @refresh-helper="loadMasterHelper"
         @refresh-tugas-helper="loadMasterTugasHelper"
+        @open-create-produk="openCreateProdukPage"
+        @open-edit-produk="openEditProdukPage"
       ></master-data-view>
+
+      <master-produk-form-view
+        v-else-if="currentPage === 'master-produk-form'"
+        :mode="produkFormState.mode"
+        :produk="produkFormState.produk"
+        :produk-list="produkList"
+        :kategori-produk-list="kategoriProdukList"
+        :user-role="user.role"
+        @back="navigatePage('master-data')"
+        @saved="onProdukFormSaved"
+        @notify="addToast"
+      ></master-produk-form-view>
 
       <profit-shopee-view
         v-else-if="currentPage === 'profit-shopee' && user.role === 'superadmin'"
@@ -323,6 +344,7 @@
         :syncing-shopee="syncingShopee"
         :theme="theme"
         @notify="addToast"
+        @request-confirm="openConfirm"
         @toggle-theme="toggleTheme"
         @profile-updated="onProfileUpdated"
         @settings-updated="onSettingsUpdated"
@@ -330,6 +352,8 @@
         @drive-config-updated="onDriveConfigUpdated"
         @shopee-config-updated="onShopeeConfigUpdated"
         @sync-shopee="runShopeeSync({ source: 'manual_settings' })"
+        @pesanan-cleared="onAllPesananCleared"
+        @produk-cleared="onAllProdukCleared"
       ></pengaturan-view>
 
       <coming-soon-view
@@ -379,6 +403,7 @@ import SablonFormView from './components/SablonFormView.vue';
 import BoronganView from './components/BoronganView.vue';
 import AbsensiView from './components/AbsensiView.vue';
 import MasterDataView from './components/MasterDataView.vue';
+import MasterProdukFormView from './components/MasterProdukFormView.vue';
 import ProfitShopeeView from './components/ProfitShopeeView.vue';
 import AkunKaryawanView from './components/AkunKaryawanView.vue';
 import ActivityLogView from './components/ActivityLogView.vue';
@@ -416,6 +441,7 @@ var VALID_PAGES = [
   'gaji',
   'absensi',
   'master-data',
+  'master-produk-form',
   'profit-shopee',
   'akun-karyawan',
   'log-aktivitas',
@@ -452,6 +478,7 @@ function syncHashUrl(pageKey) {
 
 var PAGE_TITLES = {
   'master-data': { title: 'Master Data', breadcrumb: 'Master Data' },
+  'master-produk-form': { title: 'Tambah Master Produk', breadcrumb: 'Master Data / Tambah Produk' },
   dashboard: { title: 'Dashboard', breadcrumb: 'Dashboard' },
   pesanan: { title: 'Pesanan', breadcrumb: 'Pesanan' },
   operasional: { title: 'Operasional', breadcrumb: 'Operasional' },
@@ -492,6 +519,7 @@ export default {
     BoronganView: BoronganView,
     AbsensiView: AbsensiView,
     MasterDataView: MasterDataView,
+    MasterProdukFormView: MasterProdukFormView,
     ProfitShopeeView: ProfitShopeeView,
     AkunKaryawanView: AkunKaryawanView,
     ActivityLogView: ActivityLogView,
@@ -589,6 +617,10 @@ export default {
       pesananLimit: 10,
       hasMorePesanan: false,
       pesananQueryOptions: {},
+      pesananServerFilters: null,
+      operasionalServerFilters: null,
+      loadingPesananQuery: false,
+      pesananQuerySeq: 0,
       sablonLimit: 10,
       hasMoreSablon: false,
       sidebarCounts: {
@@ -658,7 +690,11 @@ export default {
       unsubHelperTaskLogs: null,
       sablonFormState: ZcpSablonQueueService.formState,
       sablonAiQueue: ZcpSablonQueueService.aiQueue,
-      sablonSaveJobs: ZcpSablonQueueService.saveJobs
+      sablonSaveJobs: ZcpSablonQueueService.saveJobs,
+      produkFormState: {
+        mode: 'create',
+        produk: null
+      }
     };
   },
   computed: {
@@ -669,6 +705,9 @@ export default {
     activePageMeta: function () {
       if (this.currentPage === 'sablon-form' && this.sablonFormState.mode === 'edit') {
         return { title: 'Edit Data Sablon', breadcrumb: 'Manajemen Sablon / Edit Sablon' };
+      }
+      if (this.currentPage === 'master-produk-form' && this.produkFormState.mode === 'edit') {
+        return { title: 'Edit Master Produk', breadcrumb: 'Master Data / Edit Produk' };
       }
       return PAGE_TITLES[this.currentPage] || PAGE_TITLES['master-data'];
     },
@@ -849,6 +888,21 @@ export default {
         this.loadMasterStatusShopee(true);
       }
       this.refreshSidebarCounts(true);
+      this.onRefreshOrders();
+    },
+    onAllPesananCleared: function () {
+      this.pesananList = [];
+      this.shopeeOrdersForProfit = [];
+      this.hasMorePesanan = false;
+      this.refreshSidebarCounts(true);
+      this.refreshPesananStats();
+      this.refreshDashboardStats();
+    },
+    onAllProdukCleared: function () {
+      this.produkList = [];
+      this.cacheTimestamps.produk = 0;
+      this.refreshSidebarCounts(true);
+      this.refreshDashboardStats();
     },
     openCreateSablonPage: function () {
       if (this.user && this.user.role === 'karyawan') return;
@@ -954,6 +1008,29 @@ export default {
     onSablonFormSaved: function () {
       this.navigatePage('sablon');
     },
+    openCreateProdukPage: function () {
+      this.produkFormState = {
+        mode: 'create',
+        produk: null
+      };
+      this.navigatePage('master-produk-form');
+    },
+    openEditProdukPage: function (produk) {
+      if (!produk) return;
+      this.produkFormState = {
+        mode: 'edit',
+        produk: produk
+      };
+      this.navigatePage('master-produk-form');
+    },
+    onProdukFormSaved: function () {
+      this.loadMasterProduk(true);
+      this.produkFormState = {
+        mode: 'create',
+        produk: null
+      };
+      this.navigatePage('master-data');
+    },
     initAuthListener: function () {
       if (!this.firebaseReady) {
         this.authLoading = false;
@@ -1045,7 +1122,16 @@ export default {
               self.defaultPageSize = cfg.defaultPageSize;
               self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
               if (resolved && self.currentPage === 'operasional' && prevShowCompleted !== self.showCompletedInOperasional) {
-                self.loadPageData('operasional');
+                if (self.operasionalServerFilters) {
+                  self.runServerPesananQuery(
+                    'operasional',
+                    Object.assign({}, self.operasionalServerFilters, {
+                      showCompleted: self.showCompletedInOperasional
+                    })
+                  );
+                } else {
+                  self.loadPageData('operasional');
+                }
               }
               if (!resolved) {
                 resolved = true;
@@ -1194,6 +1280,14 @@ export default {
           }
           if (res.createdCount || res.updatedCount) {
             this.refreshSidebarCounts(true);
+            if (this.currentPage === 'pesanan' || this.currentPage === 'operasional') {
+              this.refreshPesananStats();
+              if (this.currentPage === 'pesanan' && this.pesananServerFilters) {
+                this.runServerPesananQuery('pesanan', this.pesananServerFilters);
+              } else if (this.currentPage === 'operasional' && this.operasionalServerFilters) {
+                this.runServerPesananQuery('operasional', this.operasionalServerFilters);
+              }
+            }
             if (this.currentPage === 'profit-shopee') {
               this.loadShopeeOrdersForProfit();
             }
@@ -1379,6 +1473,12 @@ export default {
         this.loadMasterTugasHelper(false);
         this.pesananLimit = 300;
         this.subscribePesananList({});
+        return;
+      }
+
+      if (pageKey === 'master-produk-form') {
+        this.loadMasterProduk(false);
+        this.loadMasterKategoriProduk(false);
         return;
       }
 
@@ -1731,7 +1831,7 @@ export default {
         }
       );
     },
-    subscribePesananList: function (options) {
+    subscribePesananList: function (options, subMeta) {
       if (typeof this.unsubPesanan === 'function') {
         this.unsubPesanan();
         this.unsubPesanan = null;
@@ -1740,10 +1840,19 @@ export default {
         this.pesananQueryOptions = options || {};
       }
       var self = this;
+      var meta = subMeta && typeof subMeta === 'object' ? subMeta : {};
       var initialSnapshotDone = false;
-      this.loadingPesanan = true;
+      if (!meta.silentLoading) {
+        this.loadingPesanan = true;
+      }
       this.unsubPesanan = ZcpPesananService.subscribePesanan(
         function (list, hasMore) {
+          if (
+            (self.currentPage === 'pesanan' && self.pesananServerFilters) ||
+            (self.currentPage === 'operasional' && self.operasionalServerFilters)
+          ) {
+            return;
+          }
           self.pesananList = list;
           self.hasMorePesanan = Boolean(hasMore);
           self.loadingPesanan = false;
@@ -1766,6 +1875,122 @@ export default {
         this.pesananLimit,
         this.pesananQueryOptions
       );
+    },
+    hasActiveOrderFilters: function (filters) {
+      if (!filters || typeof filters !== 'object') return false;
+      var search = String(filters.search || '').trim();
+      var statusFilter = String(filters.statusFilter || 'all').trim();
+      var asal = String(filters.asal || '').trim();
+      var kategori = String(filters.kategori || '').trim();
+      var produk = String(filters.produk || '').trim();
+      var statusShopee = String(filters.statusShopee || '').trim();
+      var deadlineFilter = String(filters.deadlineFilter || 'all').trim();
+      var sortOrder = String(filters.sortOrder || 'newest').trim();
+      return Boolean(
+        search ||
+          (statusFilter && statusFilter !== 'all') ||
+          asal ||
+          kategori ||
+          produk ||
+          statusShopee ||
+          (deadlineFilter && deadlineFilter !== 'all') ||
+          (sortOrder && sortOrder !== 'newest')
+      );
+    },
+    runServerPesananQuery: async function (targetPage, filters, options) {
+      if (!this.user || !ZcpPesananService || typeof ZcpPesananService.queryPesananServer !== 'function') {
+        return;
+      }
+      var page = targetPage === 'operasional' ? 'operasional' : 'pesanan';
+      var raw = filters && typeof filters === 'object' ? filters : {};
+      var normalized = {
+        search: String(raw.search || '').trim(),
+        statusFilter: raw.statusFilter || 'all',
+        showCompleted:
+          page === 'operasional'
+            ? raw.showCompleted !== undefined
+              ? Boolean(raw.showCompleted)
+              : this.showCompletedInOperasional
+            : raw.showCompleted !== undefined
+              ? Boolean(raw.showCompleted)
+              : true,
+        asal: String(raw.asal || '').trim(),
+        kategori: String(raw.kategori || '').trim(),
+        produk: String(raw.produk || '').trim(),
+        statusShopee: String(raw.statusShopee || '').trim(),
+        deadlineFilter: raw.deadlineFilter || 'all',
+        sortOrder: raw.sortOrder || 'newest'
+      };
+
+      var active = this.hasActiveOrderFilters(normalized);
+      if (page === 'pesanan') {
+        this.pesananServerFilters = active ? normalized : null;
+      } else {
+        this.operasionalServerFilters = active ? normalized : null;
+      }
+
+      if (typeof this.unsubPesanan === 'function') {
+        this.unsubPesanan();
+        this.unsubPesanan = null;
+      }
+
+      this.pesananQuerySeq += 1;
+      var seq = this.pesananQuerySeq;
+      this.loadingPesananQuery = true;
+
+      var limitCount =
+        options && Number(options.limitCount) > 0
+          ? Number(options.limitCount)
+          : this.pesananLimit;
+
+      try {
+        var res = await ZcpPesananService.queryPesananServer(normalized, {
+          limitCount: limitCount
+        });
+        if (seq !== this.pesananQuerySeq || this.currentPage !== page) {
+          return;
+        }
+        this.pesananList = Array.isArray(res && res.items) ? res.items : [];
+        this.hasMorePesanan = Boolean(res && res.hasMore);
+        this.loadingPesanan = false;
+        this.loadingPesananQuery = false;
+
+        if (!active) {
+          var subOpts =
+            page === 'operasional' && !this.showCompletedInOperasional
+              ? { statusSelesai: false }
+              : {};
+          this.subscribePesananList(subOpts, { silentLoading: true });
+        }
+      } catch (err) {
+        if (seq !== this.pesananQuerySeq) return;
+        this.loadingPesananQuery = false;
+        this.addToast({
+          type: 'error',
+          message: 'Gagal mencari pesanan di server: ' + ((err && err.message) || 'Terjadi kesalahan')
+        });
+      }
+    },
+    onQueryPesananServer: function (filters) {
+      this.runServerPesananQuery('pesanan', filters);
+    },
+    onQueryOperasionalServer: function (filters) {
+      this.runServerPesananQuery('operasional', filters);
+    },
+    onRefreshOrders: function () {
+      if (this.currentPage === 'pesanan') {
+        this.refreshPesananStats();
+        this.refreshSidebarCounts(true);
+        if (this.pesananServerFilters) {
+          this.runServerPesananQuery('pesanan', this.pesananServerFilters);
+        }
+      } else if (this.currentPage === 'operasional') {
+        this.refreshPesananStats();
+        this.refreshSidebarCounts(true);
+        if (this.operasionalServerFilters) {
+          this.runServerPesananQuery('operasional', this.operasionalServerFilters);
+        }
+      }
     },
     subscribeSablonList: function () {
       if (typeof this.unsubSablon === 'function') {
@@ -1803,6 +2028,14 @@ export default {
       var needed = nextSize === 'all' ? 500 : Number(nextSize) || 10;
       if (needed > this.pesananLimit) {
         this.pesananLimit = needed;
+        if (this.currentPage === 'pesanan' && this.pesananServerFilters) {
+          this.runServerPesananQuery('pesanan', this.pesananServerFilters);
+          return;
+        }
+        if (this.currentPage === 'operasional' && this.operasionalServerFilters) {
+          this.runServerPesananQuery('operasional', this.operasionalServerFilters);
+          return;
+        }
         this.subscribePesananList();
       }
     },
@@ -1815,6 +2048,14 @@ export default {
     },
     loadMorePesanan: function () {
       this.pesananLimit += 50;
+      if (this.currentPage === 'pesanan' && this.pesananServerFilters) {
+        this.runServerPesananQuery('pesanan', this.pesananServerFilters);
+        return;
+      }
+      if (this.currentPage === 'operasional' && this.operasionalServerFilters) {
+        this.runServerPesananQuery('operasional', this.operasionalServerFilters);
+        return;
+      }
       this.subscribePesananList();
     },
     loadMoreSablon: function () {
@@ -1916,6 +2157,10 @@ export default {
       this.hasMorePesanan = false;
       this.hasMoreSablon = false;
       this.pesananQueryOptions = {};
+      this.pesananServerFilters = null;
+      this.operasionalServerFilters = null;
+      this.loadingPesananQuery = false;
+      this.pesananQuerySeq += 1;
       this.loadingPesanan = false;
       this.loadingSablon = false;
       this.loadingBoronganRequests = false;
@@ -1974,6 +2219,10 @@ export default {
       if (ZcpSablonQueueService) {
         ZcpSablonQueueService.cleanupOnLogout();
       }
+      this.produkFormState = {
+        mode: 'create',
+        produk: null
+      };
       this.pesananLimit = 10;
       this.sablonLimit = 10;
       this.defaultPageSize = 10;

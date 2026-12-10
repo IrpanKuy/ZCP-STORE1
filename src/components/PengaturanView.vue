@@ -1,196 +1,222 @@
 <template>
-<div class="settings-grid">
-  <div style="display: flex; flex-direction: column; gap: 16px;">
-    <!-- Kartu Tampilan Operasional -->
-    <div class="card">
-      <div class="card-header-simple">
-        <div>
-          <h2>Tampilan Menu Operasional</h2>
-          <p>Atur apakah pesanan yang sudah selesai tetap ditampilkan di menu Operasional.</p>
-        </div>
-        <span class="material-symbols-rounded" style="color: var(--text-muted);">view_agenda</span>
-      </div>
-      <div class="card-body">
-        <label
-          for="setting-show-completed-operasional"
-          class="setting-checklist-card"
-          :class="{ checked: showCompletedOperasional }"
-        >
-          <input
-            id="setting-show-completed-operasional"
-            v-model="showCompletedOperasional"
-            type="checkbox"
-            class="setting-checklist-input"
-            :disabled="savingOperasionalSetting || savingSettings"
-            @change="saveOperasionalSetting"
-          />
-          <div class="setting-checklist-content">
-            <div class="setting-checklist-title">
-              <span>Tampilkan pesanan selesai di operasional</span>
-              <span v-if="savingOperasionalSetting" class="spinner spinner-sm"></span>
-              <span
-                v-else
-                class="status-badge"
-                :class="showCompletedOperasional ? 'done' : 'neutral'"
-              >
-                {{ showCompletedOperasional ? 'Aktif' : 'Nonaktif' }}
-              </span>
-            </div>
-            <div class="form-hint" style="margin-top: 4px;">
-              Jika tidak dicentang, menu Operasional hanya menampilkan pesanan yang belum selesai dan menyembunyikan garis pemisah &ldquo;Pesanan Selesai&rdquo;.
-            </div>
-          </div>
-        </label>
-      </div>
-    </div>
+<div>
+  <div class="tabs-bar" role="tablist" aria-label="Kategori Pengaturan">
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'umum'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'umum' }"
+      @click="activeTab = 'umum'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">tune</span>
+      <span>Umum &amp; Tampilan</span>
+    </button>
 
-    <!-- Kartu Default Pagination -->
-    <div class="card">
-      <div class="card-header-simple">
-        <div>
-          <h2>Default Pagination Tabel</h2>
-          <p>Atur jumlah baris bawaan di seluruh tabel (dapat diubah langsung per tabel).</p>
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'shopee'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'shopee' }"
+      @click="activeTab = 'shopee'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">local_mall</span>
+      <span>Shopee API &amp; Sync</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'drive'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'drive' }"
+      @click="activeTab = 'drive'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">cloud_upload</span>
+      <span>Google Drive API</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'ai'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'ai' }"
+      @click="activeTab = 'ai'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">smart_toy</span>
+      <span>AI Gemini</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="activeTab === 'data'"
+      class="tab-btn"
+      :class="{ active: activeTab === 'data' }"
+      @click="activeTab = 'data'"
+    >
+      <span class="material-symbols-rounded" style="font-size: 19px;">delete_sweep</span>
+      <span>Manajemen Data</span>
+    </button>
+  </div>
+
+  <!-- TAB 1: Umum & Tampilan -->
+  <div v-if="activeTab === 'umum'" class="settings-grid">
+    <div style="display: flex; flex-direction: column; gap: 16px;">
+      <!-- Kartu Tampilan Operasional -->
+      <div class="card">
+        <div class="card-header-simple">
+          <div>
+            <h2>Tampilan Menu Operasional</h2>
+            <p>Atur apakah pesanan yang sudah selesai tetap ditampilkan di menu Operasional.</p>
+          </div>
+          <span class="material-symbols-rounded" style="color: var(--text-muted);">view_agenda</span>
         </div>
-        <span class="material-symbols-rounded" style="color: var(--text-muted);">table_rows</span>
-      </div>
-      <div class="card-body">
-        <div class="setting-option-grid">
+        <div class="card-body">
           <label
-            v-for="opt in pageOptions"
-            :key="String(opt.value)"
-            class="setting-option-card"
-            :class="{ selected: selectedPageSize === opt.value }"
+            for="setting-show-completed-operasional"
+            class="setting-checklist-card"
+            :class="{ checked: showCompletedOperasional }"
           >
             <input
-              type="radio"
-              name="default-page-size"
-              :value="opt.value"
-              v-model="selectedPageSize"
+              id="setting-show-completed-operasional"
+              v-model="showCompletedOperasional"
+              type="checkbox"
+              class="setting-checklist-input"
+              :disabled="savingOperasionalSetting || savingSettings"
+              @change="saveOperasionalSetting"
             />
-            <div>
-              <div class="setting-option-title">{{ opt.label }}</div>
-              <div class="form-hint">{{ opt.desc }}</div>
+            <div class="setting-checklist-content">
+              <div class="setting-checklist-title">
+                <span>Tampilkan pesanan selesai di operasional</span>
+                <span v-if="savingOperasionalSetting" class="spinner spinner-sm"></span>
+                <span
+                  v-else
+                  class="status-badge"
+                  :class="showCompletedOperasional ? 'done' : 'neutral'"
+                >
+                  {{ showCompletedOperasional ? 'Aktif' : 'Nonaktif' }}
+                </span>
+              </div>
+              <div class="form-hint" style="margin-top: 4px;">
+                Jika tidak dicentang, menu Operasional hanya menampilkan pesanan yang belum selesai dan menyembunyikan garis pemisah &ldquo;Pesanan Selesai&rdquo;.
+              </div>
             </div>
           </label>
         </div>
-
-        <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="savingSettings"
-            @click="saveSettings"
-          >
-            <span v-if="savingSettings" class="spinner spinner-sm"></span>
-            <span>{{ savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan' }}</span>
-          </button>
-        </div>
       </div>
-    </div>
 
-    <!-- Kartu Konfigurasi AI Gemini -->
-    <div class="card">
-      <div class="card-header-simple">
-        <div>
-          <h2>Konfigurasi AI Chatbot (Gemini)</h2>
-          <p>Hubungkan asisten AI Chatbot dengan URL Endpoint &amp; API Key Gemini.</p>
+      <!-- Kartu Default Pagination -->
+      <div class="card">
+        <div class="card-header-simple">
+          <div>
+            <h2>Default Pagination Tabel</h2>
+            <p>Atur jumlah baris bawaan di seluruh tabel (dapat diubah langsung per tabel).</p>
+          </div>
+          <span class="material-symbols-rounded" style="color: var(--text-muted);">table_rows</span>
         </div>
-        <span class="material-symbols-rounded" style="color: var(--accent-info);">smart_toy</span>
-      </div>
-      <form class="card-body" @submit.prevent="saveAiConfig">
-        <div class="form-group">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <label class="form-label" for="gemini-api-url" style="margin-bottom: 0;">
-              URL API Gemini
+        <div class="card-body">
+          <div class="setting-option-grid">
+            <label
+              v-for="opt in pageOptions"
+              :key="String(opt.value)"
+              class="setting-option-card"
+              :class="{ selected: selectedPageSize === opt.value }"
+            >
+              <input
+                type="radio"
+                name="default-page-size"
+                :value="opt.value"
+                v-model="selectedPageSize"
+              />
+              <div>
+                <div class="setting-option-title">{{ opt.label }}</div>
+                <div class="form-hint">{{ opt.desc }}</div>
+              </div>
             </label>
+          </div>
+
+          <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
             <button
               type="button"
-              class="link-btn"
-              @click="resetDefaultGeminiUrl"
+              class="btn btn-primary"
+              :disabled="savingSettings"
+              @click="saveSettings"
             >
-              Pakai URL Default
+              <span v-if="savingSettings" class="spinner spinner-sm"></span>
+              <span>{{ savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan' }}</span>
             </button>
           </div>
-          <input
-            id="gemini-api-url"
-            v-model="geminiApiUrl"
-            type="url"
-            class="form-control"
-            style="margin-top: 6px;"
-            placeholder="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-            :disabled="savingAiConfig || testingGemini"
-            required
-          />
-          <div class="form-hint">
-            Mendukung endpoint resmi Google Gemini (:generateContent) atau URL proxy/gateway kompatibel.
-          </div>
         </div>
-
-        <div class="form-group">
-          <label class="form-label" for="gemini-api-key">API Key Gemini</label>
-          <div style="position: relative; display: flex; align-items: center;">
-            <input
-              id="gemini-api-key"
-              v-model="geminiApiKey"
-              :type="showGeminiKey ? 'text' : 'password'"
-              class="form-control"
-              style="padding-right: 44px;"
-              placeholder="AIza..."
-              autocomplete="off"
-              :disabled="savingAiConfig || testingGemini"
-            />
-            <button
-              type="button"
-              class="btn btn-ghost btn-icon-sm"
-              style="position: absolute; right: 6px;"
-              :title="showGeminiKey ? 'Sembunyikan API Key' : 'Lihat API Key'"
-              @click="showGeminiKey = !showGeminiKey"
-            >
-              <span class="material-symbols-rounded" style="font-size: 18px;">
-                {{ showGeminiKey ? 'visibility_off' : 'visibility' }}
-              </span>
-            </button>
-          </div>
-          <div class="form-hint">
-            Disimpan aman di Firestore (hanya Superadmin &amp; Admin dapat mengakses AI Assistant).
-          </div>
-        </div>
-
-        <div
-          v-if="geminiTestStatus"
-          class="ai-config-status"
-          :class="geminiTestStatus.type"
-        >
-          <span class="material-symbols-rounded" style="font-size: 18px;">
-            {{ geminiTestStatus.type === 'success' ? 'check_circle' : 'error' }}
-          </span>
-          <span>{{ geminiTestStatus.text }}</span>
-        </div>
-
-        <div style="margin-top: 14px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            :disabled="savingAiConfig || testingGemini"
-            @click="testAiConnection"
-          >
-            <span v-if="testingGemini" class="spinner spinner-sm"></span>
-            <span v-else class="material-symbols-rounded" style="font-size: 17px;">network_check</span>
-            <span>{{ testingGemini ? 'Menguji...' : 'Tes Koneksi' }}</span>
-          </button>
-          <button
-            type="submit"
-            class="btn btn-primary"
-            :disabled="savingAiConfig || testingGemini"
-          >
-            <span v-if="savingAiConfig" class="spinner spinner-sm"></span>
-            <span>{{ savingAiConfig ? 'Menyimpan...' : 'Simpan Konfigurasi AI' }}</span>
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
 
-    <!-- Kartu Integrasi Shopee API & Auto-Sync (via code.gs) -->
+    <div style="display: flex; flex-direction: column; gap: 16px;">
+      <div class="card">
+        <div class="card-header-simple">
+          <div>
+            <h2>Profil Superadmin</h2>
+            <p>Nama ini muncul pada label "Selesai oleh..." dan Log Aktivitas.</p>
+          </div>
+          <span class="role-badge superadmin">Superadmin</span>
+        </div>
+        <form class="card-body" @submit.prevent="saveProfileName">
+          <div class="form-group">
+            <label class="form-label" for="superadmin-email">Email Akun</label>
+            <input
+              id="superadmin-email"
+              type="text"
+              class="form-control"
+              :value="userProfile.email"
+              disabled
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="superadmin-nama">Nama Tampilan</label>
+            <input
+              id="superadmin-nama"
+              v-model="superadminName"
+              type="text"
+              class="form-control"
+              placeholder="Contoh: Owner ZCP"
+              :disabled="savingProfile"
+              required
+            />
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="submit" class="btn btn-primary" :disabled="savingProfile">
+              <span v-if="savingProfile" class="spinner spinner-sm"></span>
+              <span>{{ savingProfile ? 'Menyimpan...' : 'Simpan Nama' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header-simple">
+          <div>
+            <h2>Tampilan Aplikasi</h2>
+            <p>Sesuaikan tema terang atau gelap pada perangkat ini.</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click="$emit('toggle-theme')"
+          >
+            <span class="material-symbols-rounded" style="font-size: 18px;">
+              {{ theme === 'dark' ? 'light_mode' : 'dark_mode' }}
+            </span>
+            <span>{{ theme === 'dark' ? 'Light Mode' : 'Dark Mode' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: Shopee API & Sync -->
+  <div v-else-if="activeTab === 'shopee'" style="max-width: 820px;">
     <div class="card">
       <div class="card-header-simple">
         <div>
@@ -413,8 +439,8 @@
     </div>
   </div>
 
-  <!-- Kartu Google Drive API, Profil Superadmin & Tema -->
-  <div style="display: flex; flex-direction: column; gap: 16px;">
+  <!-- TAB 3: Google Drive API -->
+  <div v-else-if="activeTab === 'drive'" style="max-width: 820px;">
     <div class="card">
       <div class="card-header-simple">
         <div>
@@ -590,63 +616,172 @@
         </div>
       </form>
     </div>
+  </div>
 
+  <!-- TAB 4: AI Gemini -->
+  <div v-else-if="activeTab === 'ai'" style="max-width: 820px;">
     <div class="card">
       <div class="card-header-simple">
         <div>
-          <h2>Profil Superadmin</h2>
-          <p>Nama ini muncul pada label "Selesai oleh..." dan Log Aktivitas.</p>
+          <h2>Konfigurasi AI Chatbot (Gemini)</h2>
+          <p>Hubungkan asisten AI Chatbot dengan URL Endpoint &amp; API Key Gemini.</p>
         </div>
-        <span class="role-badge superadmin">Superadmin</span>
+        <span class="material-symbols-rounded" style="color: var(--accent-info);">smart_toy</span>
       </div>
-      <form class="card-body" @submit.prevent="saveProfileName">
+      <form class="card-body" @submit.prevent="saveAiConfig">
         <div class="form-group">
-          <label class="form-label" for="superadmin-email">Email Akun</label>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <label class="form-label" for="gemini-api-url" style="margin-bottom: 0;">
+              URL API Gemini
+            </label>
+            <button
+              type="button"
+              class="link-btn"
+              @click="resetDefaultGeminiUrl"
+            >
+              Pakai URL Default
+            </button>
+          </div>
           <input
-            id="superadmin-email"
-            type="text"
+            id="gemini-api-url"
+            v-model="geminiApiUrl"
+            type="url"
             class="form-control"
-            :value="userProfile.email"
-            disabled
-          />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="superadmin-nama">Nama Tampilan</label>
-          <input
-            id="superadmin-nama"
-            v-model="superadminName"
-            type="text"
-            class="form-control"
-            placeholder="Contoh: Owner ZCP"
-            :disabled="savingProfile"
+            style="margin-top: 6px;"
+            placeholder="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+            :disabled="savingAiConfig || testingGemini"
             required
           />
+          <div class="form-hint">
+            Mendukung endpoint resmi Google Gemini (:generateContent) atau URL proxy/gateway kompatibel.
+          </div>
         </div>
-        <div style="display: flex; justify-content: flex-end;">
-          <button type="submit" class="btn btn-primary" :disabled="savingProfile">
-            <span v-if="savingProfile" class="spinner spinner-sm"></span>
-            <span>{{ savingProfile ? 'Menyimpan...' : 'Simpan Nama' }}</span>
+
+        <div class="form-group">
+          <label class="form-label" for="gemini-api-key">API Key Gemini</label>
+          <div style="position: relative; display: flex; align-items: center;">
+            <input
+              id="gemini-api-key"
+              v-model="geminiApiKey"
+              :type="showGeminiKey ? 'text' : 'password'"
+              class="form-control"
+              style="padding-right: 44px;"
+              placeholder="AIza..."
+              autocomplete="off"
+              :disabled="savingAiConfig || testingGemini"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon-sm"
+              style="position: absolute; right: 6px;"
+              :title="showGeminiKey ? 'Sembunyikan API Key' : 'Lihat API Key'"
+              @click="showGeminiKey = !showGeminiKey"
+            >
+              <span class="material-symbols-rounded" style="font-size: 18px;">
+                {{ showGeminiKey ? 'visibility_off' : 'visibility' }}
+              </span>
+            </button>
+          </div>
+          <div class="form-hint">
+            Disimpan aman di Firestore (hanya Superadmin &amp; Admin dapat mengakses AI Assistant).
+          </div>
+        </div>
+
+        <div
+          v-if="geminiTestStatus"
+          class="ai-config-status"
+          :class="geminiTestStatus.type"
+        >
+          <span class="material-symbols-rounded" style="font-size: 18px;">
+            {{ geminiTestStatus.type === 'success' ? 'check_circle' : 'error' }}
+          </span>
+          <span>{{ geminiTestStatus.text }}</span>
+        </div>
+
+        <div style="margin-top: 14px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="savingAiConfig || testingGemini"
+            @click="testAiConnection"
+          >
+            <span v-if="testingGemini" class="spinner spinner-sm"></span>
+            <span v-else class="material-symbols-rounded" style="font-size: 17px;">network_check</span>
+            <span>{{ testingGemini ? 'Menguji...' : 'Tes Koneksi' }}</span>
+          </button>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="savingAiConfig || testingGemini"
+          >
+            <span v-if="savingAiConfig" class="spinner spinner-sm"></span>
+            <span>{{ savingAiConfig ? 'Menyimpan...' : 'Simpan Konfigurasi AI' }}</span>
           </button>
         </div>
       </form>
     </div>
+  </div>
 
+  <!-- TAB 5: Manajemen Data (Hapus Semua Data Pesanan & Master Produk) -->
+  <div v-else style="max-width: 820px;">
     <div class="card">
       <div class="card-header-simple">
         <div>
-          <h2>Tampilan Aplikasi</h2>
-          <p>Sesuaikan tema terang atau gelap pada perangkat ini.</p>
+          <h2>Manajemen &amp; Reset Data</h2>
+          <p>Hapus seluruh data pesanan atau master produk secara massal dari Firestore (khusus Superadmin).</p>
         </div>
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm"
-          @click="$emit('toggle-theme')"
-        >
-          <span class="material-symbols-rounded" style="font-size: 18px;">
-            {{ theme === 'dark' ? 'light_mode' : 'dark_mode' }}
-          </span>
-          <span>{{ theme === 'dark' ? 'Light Mode' : 'Dark Mode' }}</span>
-        </button>
+        <span class="material-symbols-rounded" style="color: var(--accent-danger);">warning</span>
+      </div>
+      <div class="card-body" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="alert alert-warning" role="alert" style="margin-bottom: 0;">
+          <span class="material-symbols-rounded">warning</span>
+          <div>
+            <strong>Perhatian: Tindakan Permanen.</strong>
+            Penghapusan massal akan langsung menghapus dokumen di database Firestore dan tidak dapat dibatalkan.
+          </div>
+        </div>
+
+        <div class="setting-option-card" style="justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; cursor: default;">
+          <div style="flex: 1; min-width: 220px;">
+            <div class="setting-option-title" style="color: var(--accent-danger);">
+              Hapus Semua Data Pesanan
+            </div>
+            <div class="form-hint" style="margin-top: 3px;">
+              Menghapus seluruh dokumen di koleksi <code>pesanan</code> (termasuk pesanan manual, pesanan Shopee, dan data profitnya).
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-danger"
+            :disabled="deletingAllPesanan || deletingAllProduk"
+            @click="confirmDeleteAllPesanan"
+          >
+            <span v-if="deletingAllPesanan" class="spinner spinner-sm"></span>
+            <span v-else class="material-symbols-rounded" style="font-size: 18px;">delete_forever</span>
+            <span>{{ deletingAllPesanan ? 'Menghapus...' : 'Hapus Semua Data Pesanan' }}</span>
+          </button>
+        </div>
+
+        <div class="setting-option-card" style="justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; cursor: default;">
+          <div style="flex: 1; min-width: 220px;">
+            <div class="setting-option-title" style="color: var(--accent-danger);">
+              Hapus Semua Data Master Produk
+            </div>
+            <div class="form-hint" style="margin-top: 3px;">
+              Menghapus seluruh dokumen di koleksi <code>master_produk</code> beserta template sisi &amp; variannya (pesanan yang sudah tersimpan tetap aman).
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-danger"
+            :disabled="deletingAllProduk || deletingAllPesanan"
+            @click="confirmDeleteAllProduk"
+          >
+            <span v-if="deletingAllProduk" class="spinner spinner-sm"></span>
+            <span v-else class="material-symbols-rounded" style="font-size: 18px;">delete_forever</span>
+            <span>{{ deletingAllProduk ? 'Menghapus...' : 'Hapus Semua Data Master Produk' }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -659,6 +794,8 @@ import { ZcpSettingsService } from '../services/settingsService.js';
 import { ZcpDriveService } from '../services/driveService.js';
 import { ZcpAiService } from '../services/aiService.js';
 import { ZcpShopeeGatewayService } from '../services/shopeeGatewayService.js';
+import { ZcpPesananService } from '../services/pesananService.js';
+import { ZcpMasterService } from '../services/masterService.js';
 
 export default {
   name: 'PengaturanView',
@@ -729,13 +866,16 @@ export default {
   },
   emits: [
     'notify',
+    'request-confirm',
     'toggle-theme',
     'profile-updated',
     'settings-updated',
     'ai-config-updated',
     'drive-config-updated',
     'shopee-config-updated',
-    'sync-shopee'
+    'sync-shopee',
+    'pesanan-cleared',
+    'produk-cleared'
   ],
   data: function () {
     var defaultGeminiUrl =
@@ -745,6 +885,9 @@ export default {
       (ZcpSettingsService && ZcpSettingsService.DEFAULT_DRIVE_ROOT_FOLDER) ||
       'ZCP_STORE_FILES';
     return {
+      activeTab: 'umum',
+      deletingAllPesanan: false,
+      deletingAllProduk: false,
       selectedPageSize: this.defaultPageSize,
       showCompletedOperasional: this.showCompletedInOperasional !== false,
       savingSettings: false,
@@ -1230,6 +1373,60 @@ export default {
       } finally {
         this.checkingShopeeStatus = false;
       }
+    },
+    confirmDeleteAllPesanan: function () {
+      if (this.deletingAllPesanan || this.deletingAllProduk) return;
+      var self = this;
+      this.$emit('request-confirm', {
+        title: 'Hapus Semua Data Pesanan',
+        message:
+          'PERINGATAN: Seluruh data di koleksi Pesanan (manual & Shopee) akan dihapus permanen dari Firestore. Lanjutkan?',
+        confirmText: 'Ya, Hapus Semua Pesanan',
+        variant: 'danger',
+        onConfirm: async function () {
+          self.deletingAllPesanan = true;
+          try {
+            var res = await ZcpPesananService.deleteAllPesanan();
+            self.$emit('pesanan-cleared');
+            self.$emit('notify', {
+              type: 'success',
+              message:
+                res.deletedCount > 0
+                  ? 'Berhasil menghapus seluruh ' + res.deletedCount + ' data pesanan.'
+                  : 'Data pesanan memang sudah kosong.'
+            });
+          } finally {
+            self.deletingAllPesanan = false;
+          }
+        }
+      });
+    },
+    confirmDeleteAllProduk: function () {
+      if (this.deletingAllProduk || this.deletingAllPesanan) return;
+      var self = this;
+      this.$emit('request-confirm', {
+        title: 'Hapus Semua Data Master Produk',
+        message:
+          'PERINGATAN: Seluruh data Master Produk beserta template sisi & variannya akan dihapus permanen dari Firestore. Pesanan lama tetap aman. Lanjutkan?',
+        confirmText: 'Ya, Hapus Semua Produk',
+        variant: 'danger',
+        onConfirm: async function () {
+          self.deletingAllProduk = true;
+          try {
+            var res = await ZcpMasterService.deleteAllProduk();
+            self.$emit('produk-cleared');
+            self.$emit('notify', {
+              type: 'success',
+              message:
+                res.deletedCount > 0
+                  ? 'Berhasil menghapus seluruh ' + res.deletedCount + ' data master produk.'
+                  : 'Data master produk memang sudah kosong.'
+            });
+          } finally {
+            self.deletingAllProduk = false;
+          }
+        }
+      });
     }
   }
 };

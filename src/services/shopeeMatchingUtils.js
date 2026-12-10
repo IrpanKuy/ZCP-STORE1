@@ -38,6 +38,59 @@ export function uniqueStrings(arr) {
   return out;
 }
 
+export function extractRawModelSegments(modelName) {
+  var raw = cleanMasterName(modelName, 150);
+  if (!raw) return [];
+  return raw
+    .split(/[,;|]/)
+    .map(function (p) {
+      return p.replace(/\s+/g, ' ').trim();
+    })
+    .filter(Boolean);
+}
+
+export function buildItemTierValues(tpl, rawModelName) {
+  if (tpl && Array.isArray(tpl.tierValues) && tpl.tierValues.length > 0) {
+    return tpl.tierValues
+      .map(function (v) {
+        return String(v || '').trim();
+      })
+      .filter(Boolean);
+  }
+  return extractRawModelSegments(rawModelName);
+}
+
+export function buildItemVariantAttributes(tpl, prod, rawModelName) {
+  var out = {};
+  if (
+    tpl &&
+    tpl.variantAttributes &&
+    typeof tpl.variantAttributes === 'object' &&
+    !Array.isArray(tpl.variantAttributes)
+  ) {
+    Object.keys(tpl.variantAttributes).forEach(function (k) {
+      var ck = String(k || '').trim();
+      var cv = String(tpl.variantAttributes[k] || '').trim();
+      if (ck && cv) out[ck] = cv;
+    });
+    if (Object.keys(out).length > 0) return out;
+  }
+
+  var groups = prod && Array.isArray(prod.variantGroups) ? prod.variantGroups : [];
+  if (groups.length > 0) {
+    var segs = buildItemTierValues(tpl, rawModelName);
+    var limit = Math.min(groups.length, segs.length);
+    for (var i = 0; i < limit; i++) {
+      var gName = String((groups[i] && (groups[i].name || groups[i].namaGroup)) || '').trim();
+      var sVal = String(segs[i] || '').trim();
+      if (gName && sVal) {
+        out[gName] = sVal;
+      }
+    }
+  }
+  return out;
+}
+
 export function splitShopeeVariantSegments(modelName) {
   var raw = cleanMasterName(modelName, 150);
   if (!raw) return [];
@@ -202,16 +255,46 @@ export function normalizeExpedisiAlias(carrier) {
 
 export function normalizeTemplatesForMatching(produk) {
   var rawTpls = Array.isArray(produk && produk.templateSisi) ? produk.templateSisi : [];
+  var productDenganSisi =
+    produk && typeof produk.denganSisi === 'boolean' ? produk.denganSisi : true;
   var out = [];
   for (var i = 0; i < rawTpls.length; i++) {
     var t = rawTpls[i] || {};
     var name = cleanMasterName(t.namaTemplate, 120);
-    var sides = uniqueStrings(t.sisiList);
-    if (!name || !sides.length) continue;
+    if (!name) continue;
+    var tplDenganSisi = !productDenganSisi
+      ? false
+      : typeof t.denganSisi === 'boolean'
+        ? t.denganSisi
+        : true;
+    var sides = tplDenganSisi ? uniqueStrings(t.sisiList) : [];
+    if (tplDenganSisi && !sides.length) continue;
     out.push({
       id: String(t.id || '').trim() || 'tpl_' + (i + 1),
       namaTemplate: name,
+      denganSisi: tplDenganSisi,
       sisiList: sides,
+      imageUrl: typeof t.imageUrl === 'string' ? t.imageUrl.trim() : '',
+      variantAttributes:
+        t.variantAttributes && typeof t.variantAttributes === 'object' && !Array.isArray(t.variantAttributes)
+          ? t.variantAttributes
+          : {},
+      tierValues: Array.isArray(t.tierValues)
+        ? t.tierValues
+            .map(function (v) {
+              return String(v || '').trim();
+            })
+            .filter(Boolean)
+        : uniqueStrings(t.tierValues),
+      modelSku: String(t.modelSku || '').trim(),
+      price:
+        t.price !== undefined && t.price !== null && t.price !== ''
+          ? Math.max(0, Math.round(Number(t.price) || 0))
+          : 0,
+      stock:
+        t.stock !== undefined && t.stock !== null && t.stock !== ''
+          ? Math.max(0, Math.round(Number(t.stock) || 0))
+          : 0,
       hppPerPcs:
         t.hppPerPcs !== undefined && t.hppPerPcs !== null && t.hppPerPcs !== ''
           ? Math.max(0, Math.round(Number(t.hppPerPcs) || 0))
@@ -221,13 +304,20 @@ export function normalizeTemplatesForMatching(produk) {
       autoCreatedFromShopee: Boolean(t.autoCreatedFromShopee)
     });
   }
-  if (!out.length) {
+  if (!out.length && productDenganSisi) {
     var fallbackSides = uniqueStrings(produk && produk.namaSisi);
     if (fallbackSides.length) {
       out.push({
         id: 'tpl_legacy',
         namaTemplate: 'Default',
+        denganSisi: true,
         sisiList: fallbackSides,
+        imageUrl: '',
+        variantAttributes: {},
+        tierValues: [],
+        modelSku: '',
+        price: 0,
+        stock: 0,
         hppPerPcs: null,
         shopeeModelIds: [],
         shopeeKeywords: [],

@@ -11,6 +11,9 @@ import {
   normalizeText,
   cleanMasterName,
   uniqueStrings,
+  extractRawModelSegments,
+  buildItemTierValues,
+  buildItemVariantAttributes,
   splitShopeeVariantSegments,
   inferSidesFromVariantName,
   mapShopeeStatusLabel,
@@ -22,6 +25,7 @@ import {
   recalculateOrderProfitFromMasters
 } from './shopeeMatchingUtils.js';
 
+var DEFAULT_ORDER_STATUSES = ['READY_TO_SHIP', 'PROCESSED'];
 var activeSyncPromise = null;
 
 function formatYmdJakarta(unixSec) {
@@ -43,7 +47,7 @@ function formatYmdJakarta(unixSec) {
 function flattenTemplateSides(templates) {
   var all = [];
   (templates || []).forEach(function (t) {
-    if (t && Array.isArray(t.sisiList)) {
+    if (t && t.denganSisi !== false && Array.isArray(t.sisiList)) {
       all = all.concat(t.sisiList);
     }
   });
@@ -56,7 +60,19 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     item && item.model_id && Number(item.model_id) > 0
       ? String(item.model_id).trim()
       : '';
+  var itemImageUrl =
+    item && item.image_info && typeof item.image_info.image_url === 'string'
+      ? item.image_info.image_url.trim()
+      : '';
+  var itemModelSku = String((item && (item.model_sku || item.item_sku)) || '').trim();
+  var itemPrice = Math.max(
+    0,
+    Math.round(
+      Number(item && (item.model_discounted_price || item.model_original_price)) || 0
+    )
+  );
   var segs = splitShopeeVariantSegments(item && item.model_name);
+  var rawTierValues = extractRawModelSegments(item && item.model_name);
   var preferredTplName = cleanMasterName(
     segs.length ? segs[0] : item && item.model_name ? item.model_name : 'Standar',
     120
@@ -70,10 +86,21 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       150
     );
     var initSides = inferSidesFromVariantName(preferredTplName);
+    var initImages = ZcpMasterService.normalizeImagesArray(
+      itemImageUrl ? [itemImageUrl] : [],
+      itemImageUrl
+    );
     var initTpl = {
       id: 'tpl_sp_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
       namaTemplate: preferredTplName,
+      denganSisi: true,
       sisiList: initSides,
+      imageUrl: itemImageUrl,
+      variantAttributes: {},
+      tierValues: rawTierValues,
+      modelSku: itemModelSku,
+      price: itemPrice,
+      stock: 0,
       hppPerPcs: null,
       shopeeModelIds: modelId ? [modelId] : [],
       shopeeKeywords: [],
@@ -83,6 +110,10 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       namaProduk: newProdName,
       kategoriId: '',
       namaKategori: '',
+      imageUrl: initImages[0] || '',
+      images: initImages,
+      denganSisi: true,
+      variantGroups: [],
       hppDefault: 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -94,6 +125,10 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       namaProduk: newProdName,
       kategoriId: '',
       namaKategori: '',
+      imageUrl: initImages[0] || '',
+      images: initImages,
+      denganSisi: true,
+      variantGroups: [],
       hppDefault: 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -107,6 +142,10 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     return { produk: createdProd, template: initTpl };
   }
 
+  var prodDenganSisi = typeof produk.denganSisi === 'boolean' ? produk.denganSisi : true;
+  var prodImages = ZcpMasterService.normalizeImagesArray(produk.images, produk.imageUrl);
+  var prodImageUrl = prodImages[0] || '';
+  var prodVariantGroups = ZcpMasterService.normalizeVariantGroups(produk.variantGroups);
   var templates = normalizeTemplatesForMatching(produk);
   var matchedTpl = matchTemplateSisi(produk, item);
   var prodDirty = false;
@@ -117,7 +156,7 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
   }
 
   if (!matchedTpl) {
-    var newSides = inferSidesFromVariantName(preferredTplName);
+    var newSides = prodDenganSisi ? inferSidesFromVariantName(preferredTplName) : [];
     var safeTplName = preferredTplName;
     var existingNames = {};
     templates.forEach(function (t) {
@@ -129,26 +168,40 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     var newTpl = {
       id: 'tpl_sp_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
       namaTemplate: safeTplName,
+      denganSisi: prodDenganSisi,
       sisiList: newSides,
+      imageUrl: itemImageUrl,
+      variantAttributes: buildItemVariantAttributes(null, produk, item && item.model_name),
+      tierValues: rawTierValues,
+      modelSku: itemModelSku,
+      price: itemPrice,
+      stock: 0,
       hppPerPcs: null,
       shopeeModelIds: modelId ? [modelId] : [],
       shopeeKeywords: [],
       autoCreatedFromShopee: true
     };
     var candidateTpls = templates.concat([newTpl]);
-    var candidateSides = flattenTemplateSides(candidateTpls);
+    var candidateSides = prodDenganSisi ? flattenTemplateSides(candidateTpls) : [];
 
-    if (candidateTpls.length <= 50 && candidateSides.length <= 50) {
+    if (candidateTpls.length <= 200 && candidateSides.length <= 200) {
       await ZcpMasterService.updateProduk(produk.id, {
         namaProduk: produk.namaProduk,
         kategoriId: produk.kategoriId || '',
         namaKategori: produk.namaKategori || '',
+        imageUrl: prodImageUrl,
+        images: prodImages,
+        denganSisi: prodDenganSisi,
+        variantGroups: prodVariantGroups,
         hppDefault: Number(produk.hppDefault) || 0,
         shopeeItemIds: nextItemIds,
         shopeeKeywords: produk.shopeeKeywords || [],
         autoCreatedFromShopee: Boolean(produk.autoCreatedFromShopee),
         templateSisi: candidateTpls
       });
+      produk.imageUrl = prodImageUrl;
+      produk.images = prodImages;
+      produk.variantGroups = prodVariantGroups;
       produk.shopeeItemIds = nextItemIds;
       produk.templateSisi = candidateTpls;
       produk.namaSisi = candidateSides;
@@ -157,10 +210,17 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     }
 
     var overflowName = cleanMasterName(produk.namaProduk + ' - ' + safeTplName, 150);
+    var overflowImages = prodImages.length
+      ? prodImages
+      : ZcpMasterService.normalizeImagesArray(itemImageUrl ? [itemImageUrl] : [], itemImageUrl);
     var overflowRef = await ZcpMasterService.addProduk({
       namaProduk: overflowName,
       kategoriId: produk.kategoriId || '',
       namaKategori: produk.namaKategori || '',
+      imageUrl: overflowImages[0] || '',
+      images: overflowImages,
+      denganSisi: prodDenganSisi,
+      variantGroups: [],
       hppDefault: Number(produk.hppDefault) || 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -172,6 +232,10 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       namaProduk: overflowName,
       kategoriId: produk.kategoriId || '',
       namaKategori: produk.namaKategori || '',
+      imageUrl: overflowImages[0] || '',
+      images: overflowImages,
+      denganSisi: prodDenganSisi,
+      variantGroups: [],
       hppDefault: Number(produk.hppDefault) || 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -198,12 +262,19 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       namaProduk: produk.namaProduk,
       kategoriId: produk.kategoriId || '',
       namaKategori: produk.namaKategori || '',
+      imageUrl: prodImageUrl,
+      images: prodImages,
+      denganSisi: prodDenganSisi,
+      variantGroups: prodVariantGroups,
       hppDefault: Number(produk.hppDefault) || 0,
       shopeeItemIds: nextItemIds,
       shopeeKeywords: produk.shopeeKeywords || [],
       autoCreatedFromShopee: Boolean(produk.autoCreatedFromShopee),
       templateSisi: updatedTpls
     });
+    produk.imageUrl = prodImageUrl;
+    produk.images = prodImages;
+    produk.variantGroups = prodVariantGroups;
     produk.shopeeItemIds = nextItemIds;
     produk.templateSisi = updatedTpls;
   }
@@ -261,13 +332,19 @@ async function runClientFallbackSync(options) {
   var cfg = opts.shopeeConfig || (await ZcpSettingsService.fetchShopeeConfig());
   var syncState = await ZcpSettingsService.fetchShopeeSyncState();
 
-  var includeUnpaid =
-    opts.includeUnpaid !== undefined ? Boolean(opts.includeUnpaid) : Boolean(cfg.includeUnpaid);
   var autoSetDeadline =
     opts.autoSetDeadlineFromShipByDate !== undefined
       ? Boolean(opts.autoSetDeadlineFromShipByDate)
       : Boolean(cfg.autoSetDeadlineFromShipByDate);
   var daysBack = Math.min(15, Math.max(1, Number(opts.daysBack || cfg.syncDaysBack) || 7));
+  var targetStatuses =
+    Array.isArray(opts.orderStatuses) && opts.orderStatuses.length
+      ? opts.orderStatuses
+          .map(function (st) {
+            return String(st || '').toUpperCase().trim();
+          })
+          .filter(Boolean)
+      : DEFAULT_ORDER_STATUSES.slice();
 
   var nowSec = Math.floor(Date.now() / 1000);
   var timeFrom =
@@ -281,6 +358,7 @@ async function runClientFallbackSync(options) {
     timeTo: nowSec,
     pageSize: 50,
     maxPages: 5,
+    orderStatuses: targetStatuses,
     includeEscrow: true
   });
 
@@ -296,6 +374,22 @@ async function runClientFallbackSync(options) {
     syncedAt: new Date().toISOString()
   };
 
+  if (orders.length === 0) {
+    var isManualSync =
+      String(opts.source || '').indexOf('manual') !== -1 || Boolean(opts.fullSync);
+    var lastSyncSec = Number(syncState && syncState.lastSyncTimeSec) || 0;
+    if (isManualSync || nowSec - lastSyncSec >= 600) {
+      await ZcpSettingsService.updateShopeeSyncState({
+        lastSyncTimeSec: (fetched && fetched.serverTimeSec) || nowSec,
+        lastSyncAt: new Date().toISOString(),
+        lastSyncSummary: 'Selesai: 0 baru, 0 dilewati',
+        lastError: '',
+        lastSyncSource: String(opts.source || 'web_fallback')
+      });
+    }
+    return stats;
+  }
+
   var orderSns = orders
     .map(function (o) {
       return o && o.order_sn ? String(o.order_sn).trim() : '';
@@ -303,6 +397,49 @@ async function runClientFallbackSync(options) {
     .filter(Boolean);
 
   var existingMap = await ZcpPesananService.findPesananByShopeeSns(orderSns);
+
+  var allowedStatusMap = {};
+  targetStatuses.forEach(function (st) {
+    allowedStatusMap[st] = true;
+  });
+
+  var seenOrderSns = {};
+  var newOrders = [];
+  for (var idx = 0; idx < orders.length; idx++) {
+    var candidate = orders[idx];
+    if (!candidate || !candidate.order_sn) continue;
+    var candSn = String(candidate.order_sn).trim();
+    if (!candSn || seenOrderSns[candSn]) continue;
+    seenOrderSns[candSn] = true;
+
+    var candStatus = String(candidate.order_status || '').toUpperCase().trim();
+    if (targetStatuses.length && !allowedStatusMap[candStatus]) {
+      stats.skippedCount += 1;
+      continue;
+    }
+
+    // NEVER update existing orders — skip immediately
+    if (existingMap[candSn]) {
+      stats.skippedCount += 1;
+      continue;
+    }
+
+    newOrders.push(candidate);
+  }
+
+  // Quota optimization: skip loading master_* collections completely if all fetched orders already exist
+  if (newOrders.length === 0) {
+    var skippedSummary = 'Selesai: 0 baru, ' + stats.skippedCount + ' dilewati';
+    await ZcpSettingsService.updateShopeeSyncState({
+      lastSyncTimeSec: (fetched && fetched.serverTimeSec) || nowSec,
+      lastSyncAt: new Date().toISOString(),
+      lastSyncSummary: skippedSummary,
+      lastError: '',
+      lastSyncSource: String(opts.source || 'web_fallback')
+    });
+    return stats;
+  }
+
   var loadedMasters = await Promise.all([
     ZcpMasterService.fetchProduk(),
     ZcpMasterService.fetchExpedisi(),
@@ -317,19 +454,12 @@ async function runClientFallbackSync(options) {
     statusShopeeList: loadedMasters[3]
   };
 
-  var asalShopee = orders.length ? await resolveOrCreateAsalShopee(masterCache, stats) : null;
+  var asalShopee = await resolveOrCreateAsalShopee(masterCache, stats);
 
-  for (var j = 0; j < orders.length; j++) {
-    var order = orders[j];
-    if (!order || !order.order_sn) continue;
+  for (var j = 0; j < newOrders.length; j++) {
+    var order = newOrders[j];
     var sn = String(order.order_sn).trim();
-    var existing = existingMap[sn] || null;
-    var orderStatus = String(order.order_status || '').toUpperCase();
-
-    if (!existing && !includeUnpaid && orderStatus === 'UNPAID') {
-      stats.skippedCount += 1;
-      continue;
-    }
+    var orderStatus = String(order.order_status || '').toUpperCase().trim();
 
     var rawItems = Array.isArray(order.item_list) ? order.item_list : [];
     var cleanItems = [];
@@ -347,21 +477,69 @@ async function runClientFallbackSync(options) {
           ? Number(tpl.hppPerPcs) || 0
           : Number(prod.hppDefault) || 0;
 
+      var rItemImage =
+        rItem && rItem.image_info && typeof rItem.image_info.image_url === 'string'
+          ? rItem.image_info.image_url.trim()
+          : '';
+      var resolvedItemImage =
+        rItemImage ||
+        (tpl && tpl.imageUrl) ||
+        (prod && Array.isArray(prod.images) && prod.images[0]) ||
+        (prod && prod.imageUrl) ||
+        '';
+      var itemModelName = rItem.model_name ? String(rItem.model_name).trim() : '';
+      var itemVariantAttributes = buildItemVariantAttributes(tpl, prod, itemModelName);
+      var itemTierValues = buildItemTierValues(tpl, itemModelName);
+      var itemModelSku = String(
+        rItem.model_sku || rItem.item_sku || (tpl && tpl.modelSku) || ''
+      ).trim();
+      var hargaSatuan = Math.max(
+        0,
+        Math.round(
+          Number(
+            rItem.model_discounted_price ||
+              rItem.model_original_price ||
+              (tpl && tpl.price) ||
+              0
+          ) || 0
+        )
+      );
+      var hargaAsli = Math.max(
+        0,
+        Math.round(
+          Number(
+            rItem.model_original_price ||
+              rItem.model_discounted_price ||
+              (tpl && tpl.price) ||
+              0
+          ) || 0
+        )
+      );
+      var totalHargaItem = hargaSatuan * qty;
+
       cleanItems.push({
         itemId: 'item_' + (m + 1),
         produkId: prod.id,
         namaProduk: prod.namaProduk,
+        imageUrl: resolvedItemImage,
         kategoriId: prod.kategoriId || '',
         namaKategori: prod.namaKategori || '',
         templateSisiId: tpl.id,
         namaTemplateSisi: tpl.namaTemplate,
+        denganSisi: Boolean(tpl.denganSisi !== false && tpl.sisiList.length > 0),
         namaSisi: tpl.sisiList.slice(),
         sisiGroupings: [],
         jumlahProduk: qty,
         hppPerPcs: hppVal,
+        variantAttributes: itemVariantAttributes,
+        tierValues: itemTierValues,
+        modelSku: itemModelSku,
+        hargaSatuan: hargaSatuan,
+        hargaAsli: hargaAsli,
+        totalHargaItem: totalHargaItem,
         shopeeItemId: rItem.item_id ? String(rItem.item_id) : '',
         shopeeModelId: rItem.model_id ? String(rItem.model_id) : '',
-        shopeeModelName: rItem.model_name ? String(rItem.model_name) : ''
+        shopeeModelName: itemModelName
       });
     }
 
@@ -372,77 +550,70 @@ async function runClientFallbackSync(options) {
 
     var statusMaster = await resolveOrCreateStatusShopee(orderStatus, masterCache, stats);
     var expedisiMaster = await resolveOrCreateExpedisi(order.shipping_carrier, masterCache, stats);
-    var existingBiaya =
-      existing &&
-      existing.profitSummary &&
-      typeof existing.profitSummary.biayaTambahan === 'number'
-        ? existing.profitSummary.biayaTambahan
-        : 0;
 
     var calc = calculateShopeeFinancialAndProfit(
       order,
       escrowMap[sn] || null,
       cleanItems,
-      existingBiaya
+      0
     );
 
-    if (existing) {
-      var patchObj = {
-        statusShopeeId: statusMaster.id,
-        namaStatusShopee: statusMaster.namaStatus,
-        shopeeOrderStatus: orderStatus,
-        shopeeUpdateTime: Number(order.update_time) || nowSec,
-        shopeeFinancial: calc.shopeeFinancial,
-        profitSummary: calc.profitSummary,
-        shopeeSyncedAt: new Date().toISOString()
-      };
-      if (!existing.expedisiId || !existing.namaExpedisi) {
-        patchObj.expedisiId = expedisiMaster.id;
-        patchObj.namaExpedisi = expedisiMaster.namaExpedisi;
-      }
-      await ZcpPesananService.updatePesananShopeeFields(existing.id, patchObj);
-      stats.updatedCount += 1;
-    } else {
-      var buyerName = cleanMasterName(
-        order.buyer_username ||
-          (order.recipient_address && order.recipient_address.name) ||
-          'Pembeli Shopee',
-        150
-      );
-      var deadlineYmd =
-        autoSetDeadline && order.ship_by_date ? formatYmdJakarta(order.ship_by_date) : '';
+    var buyerName = cleanMasterName(
+      order.buyer_username ||
+        (order.recipient_address && order.recipient_address.name) ||
+        'Pembeli Shopee',
+      150
+    );
+    var deadlineYmd =
+      autoSetDeadline && order.ship_by_date ? formatYmdJakarta(order.ship_by_date) : '';
+    var sumItemsAmount = cleanItems.reduce(function (sum, it) {
+      return sum + (Number(it.totalHargaItem) || 0);
+    }, 0);
+    var orderTotalAmount = Math.max(
+      0,
+      Math.round(Number(order.total_amount) || sumItemsAmount || 0)
+    );
+    var firstPkg =
+      Array.isArray(order.package_list) && order.package_list.length > 0
+        ? order.package_list[0]
+        : null;
+    var shopeePackageNumber =
+      firstPkg && firstPkg.package_number ? String(firstPkg.package_number).trim() : '';
+    var shopeePaymentMethod = String(order.payment_method || '').trim();
 
-      await ZcpPesananService.createPesananFromShopee({
-        namaPemesan: buyerName,
-        asalPesananId: asalShopee.id,
-        namaAsalPesanan: asalShopee.namaAsal,
-        produkItems: cleanItems,
-        expedisiId: expedisiMaster.id,
-        namaExpedisi: expedisiMaster.namaExpedisi,
-        statusShopeeId: statusMaster.id,
-        namaStatusShopee: statusMaster.namaStatus,
-        catatan: cleanMasterName(order.note || order.message_to_seller || '', 500),
-        anggapSablonSelesai: false,
-        tanggalDeadline: deadlineYmd,
-        shopeeOrderSn: sn,
-        shopeeOrderStatus: orderStatus,
-        shopeeCreateTime: Number(order.create_time) || nowSec,
-        shopeeUpdateTime: Number(order.update_time) || nowSec,
-        shopeeShipByDate: Number(order.ship_by_date) || 0,
-        shopeeBuyerUsername: String(order.buyer_username || ''),
-        shopeeFinancial: calc.shopeeFinancial,
-        profitSummary: calc.profitSummary
-      });
-      stats.createdCount += 1;
-    }
+    await ZcpPesananService.createPesananFromShopee({
+      namaPemesan: buyerName,
+      asalPesananId: asalShopee.id,
+      namaAsalPesanan: asalShopee.namaAsal,
+      produkItems: cleanItems,
+      totalAmount: orderTotalAmount,
+      expedisiId: expedisiMaster.id,
+      namaExpedisi: expedisiMaster.namaExpedisi,
+      statusShopeeId: statusMaster.id,
+      namaStatusShopee: statusMaster.namaStatus,
+      catatan: cleanMasterName(order.note || order.message_to_seller || '', 500),
+      anggapSablonSelesai: false,
+      tanggalDeadline: deadlineYmd,
+      shopeeOrderSn: sn,
+      shopeeOrderStatus: orderStatus,
+      shopeeCreateTime: Number(order.create_time) || nowSec,
+      shopeeUpdateTime: Number(order.update_time) || nowSec,
+      shopeeShipByDate: Number(order.ship_by_date) || 0,
+      shopeeBuyerUsername: String(order.buyer_username || ''),
+      shopeePackageNumber: shopeePackageNumber,
+      shopeePaymentMethod: shopeePaymentMethod,
+      shopeeFinancial: calc.shopeeFinancial,
+      profitSummary: calc.profitSummary
+    });
+    stats.createdCount += 1;
   }
 
   var summaryText =
     'Selesai: ' +
     stats.createdCount +
     ' baru, ' +
-    stats.updatedCount +
-    ' diperbarui' +
+    stats.skippedCount +
+    ' dilewati' +
     (stats.mastersCreated || stats.templatesCreated
       ? ' (' +
         stats.mastersCreated +
@@ -473,12 +644,17 @@ export const ZcpShopeeSyncService = {
   matchTemplateSisi: matchTemplateSisi,
   calculateShopeeFinancialAndProfit: calculateShopeeFinancialAndProfit,
   recalculateOrderProfitFromMasters: recalculateOrderProfitFromMasters,
+  runClientFallbackSync: runClientFallbackSync,
 
   syncShopeeOrders: async function (options) {
     if (activeSyncPromise) {
       return activeSyncPromise;
     }
     var opts = options || {};
+    var targetStatuses =
+      Array.isArray(opts.orderStatuses) && opts.orderStatuses.length
+        ? opts.orderStatuses
+        : DEFAULT_ORDER_STATUSES.slice();
     activeSyncPromise = (async function () {
       var res = null;
       try {
@@ -488,7 +664,7 @@ export const ZcpShopeeSyncService = {
               source: opts.source || 'web_manual',
               fullSync: Boolean(opts.fullSync),
               daysBack: opts.daysBack,
-              includeUnpaid: opts.includeUnpaid,
+              orderStatuses: targetStatuses,
               autoSetDeadlineFromShipByDate: opts.autoSetDeadlineFromShipByDate
             });
           } catch (serverErr) {
@@ -510,8 +686,8 @@ export const ZcpShopeeSyncService = {
             details:
               'Baru: ' +
               (res.createdCount || 0) +
-              ', Update: ' +
-              (res.updatedCount || 0) +
+              ', Dilewati: ' +
+              (res.skippedCount || 0) +
               ', Master baru: ' +
               (res.mastersCreated || 0) +
               ', Template baru: ' +
