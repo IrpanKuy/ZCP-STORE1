@@ -176,6 +176,7 @@
     v-if="activeTab === 'produk'"
     :produk-list="produkList"
     :kategori-produk-list="kategoriProdukList"
+    :pesanan-list="pesananList"
     :loading="loadingProduk"
     :default-page-size="defaultPageSize"
     :user-role="userRole"

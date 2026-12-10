@@ -303,6 +303,106 @@ export const ZcpStatsService = {
       produkCount: m.produkCount,
       expedisiCount: m.expedisiCount
     };
+  },
+
+  fetchStatusShopeeCounts: async function (statusNames, options) {
+    var opts = options && typeof options === 'object' ? options : {};
+    var onlyActive = Boolean(opts.onlyActive);
+    var cleanNames = [];
+    var seen = {};
+    (Array.isArray(statusNames) ? statusNames : []).forEach(function (nm) {
+      var clean = String(nm || '').trim();
+      if (clean && !seen[clean]) {
+        seen[clean] = true;
+        cleanNames.push(clean);
+      }
+    });
+
+    var activeFilter = onlyActive
+      ? [{ field: 'statusSelesai', op: 'EQUAL', value: false }]
+      : null;
+
+    var tasks = [
+      runAggregation('pesanan', activeFilter, null),
+      runAggregation(
+        'pesanan',
+        (activeFilter || []).concat([
+          { field: 'namaStatusShopee', op: 'EQUAL', value: '' }
+        ]),
+        null
+      )
+    ];
+
+    cleanNames.forEach(function (nm) {
+      tasks.push(
+        runAggregation(
+          'pesanan',
+          (activeFilter || []).concat([
+            { field: 'namaStatusShopee', op: 'EQUAL', value: nm }
+          ]),
+          null
+        )
+      );
+    });
+
+    var results = await Promise.all(tasks);
+    var allRes = results[0];
+    var emptyRes = results[1];
+    var byStatus = {};
+    var missingAnyComposite = emptyRes === null;
+
+    cleanNames.forEach(function (nm, idx) {
+      var res = results[2 + idx];
+      if (res && typeof res.count === 'number') {
+        byStatus[nm] = res.count;
+      } else {
+        byStatus[nm] = null;
+        missingAnyComposite = true;
+      }
+    });
+
+    // Fallback bila filter gabungan statusSelesai == false + namaStatusShopee belum punya composite index
+    if (onlyActive && missingAnyComposite) {
+      try {
+        var db = ZcpFirebase && ZcpFirebase.getDb();
+        if (db) {
+          var q = db.collection('pesanan').where('statusSelesai', '==', false);
+          var snap;
+          try {
+            snap = await q.get({ source: 'server' });
+          } catch (srcErr) {
+            snap = await q.get();
+          }
+          var tallyEmpty = 0;
+          var tallyMap = {};
+          cleanNames.forEach(function (nm) {
+            tallyMap[nm] = 0;
+          });
+          snap.docs.forEach(function (doc) {
+            var data = doc.data() || {};
+            var stName = String(data.namaStatusShopee || '').trim();
+            if (!stName) {
+              tallyEmpty += 1;
+            } else {
+              tallyMap[stName] = (tallyMap[stName] || 0) + 1;
+            }
+          });
+          return {
+            all: snap.docs.length,
+            empty: tallyEmpty,
+            byStatus: tallyMap
+          };
+        }
+      } catch (fallbackErr) {
+        // Abaikan jika fallback gagal; kembalikan hasil agregasi parsial
+      }
+    }
+
+    return {
+      all: allRes && typeof allRes.count === 'number' ? allRes.count : null,
+      empty: emptyRes && typeof emptyRes.count === 'number' ? emptyRes.count : null,
+      byStatus: byStatus
+    };
   }
 };
 

@@ -126,8 +126,8 @@
         @click="selectStatusTab(tab.value)"
       >
         <span>{{ tab.label }}</span>
-        <span v-if="tab.value === '' && stats && typeof stats.totalPesanan === 'number'" class="shopee-tab-count">
-          {{ stats.totalPesanan }}
+        <span v-if="getStatusTabCount(tab.value) !== null" class="shopee-tab-count">
+          {{ getStatusTabCount(tab.value) }}
         </span>
       </button>
     </div>
@@ -384,7 +384,13 @@
                     :title="'Perbesar foto ' + (item.namaProduk || 'produk')"
                     @click="openImageLightbox(resolveItemImage(item), item.namaProduk + (item.namaTemplateSisi ? ' — ' + item.namaTemplateSisi : ''))"
                   >
-                    <img :src="resolveItemImage(item)" :alt="item.namaProduk || 'Produk'" loading="lazy" />
+                    <img
+                      :src="resolveItemImage(item)"
+                      :alt="item.namaProduk || 'Produk'"
+                      loading="lazy"
+                      referrerpolicy="no-referrer"
+                      @error="markImageBroken(resolveItemImage(item))"
+                    />
                   </button>
                   <div v-else class="shopee-item-thumb" aria-hidden="true">
                     <span class="material-symbols-rounded" style="font-size: 24px;">inventory_2</span>
@@ -742,7 +748,12 @@
                 class="shopee-item-thumb is-clickable"
                 @click="openImageLightbox(resolveItemImage(item), item.namaProduk)"
               >
-                <img :src="resolveItemImage(item)" :alt="item.namaProduk" />
+                <img
+                  :src="resolveItemImage(item)"
+                  :alt="item.namaProduk"
+                  referrerpolicy="no-referrer"
+                  @error="markImageBroken(resolveItemImage(item))"
+                />
               </button>
               <div v-else class="shopee-item-thumb">
                 <span class="material-symbols-rounded" style="font-size: 24px;">inventory_2</span>
@@ -1627,6 +1638,12 @@ export default {
       type: Object,
       default: null
     },
+    statusTabCounts: {
+      type: Object,
+      default: function () {
+        return { all: null, empty: null, byStatus: {} };
+      }
+    },
     shopeeSyncState: {
       type: Object,
       default: null
@@ -1660,6 +1677,7 @@ export default {
       localPageSize: this.defaultPageSize,
       detailOrder: null,
       lightboxImage: null,
+      brokenImages: {},
       modalOpen: false,
       editingOrder: null,
       saving: false,
@@ -2022,10 +2040,35 @@ export default {
       }
       return 'is-default';
     },
+    getStatusTabCount: function (tabValue) {
+      var counts = this.statusTabCounts || {};
+      if (tabValue === '') {
+        if (typeof counts.all === 'number') return counts.all;
+        if (this.stats && typeof this.stats.totalPesanan === 'number') {
+          return this.stats.totalPesanan;
+        }
+        return null;
+      }
+      if (tabValue === '__empty__') {
+        return typeof counts.empty === 'number' ? counts.empty : null;
+      }
+      var byStatus = counts.byStatus && typeof counts.byStatus === 'object' ? counts.byStatus : {};
+      return typeof byStatus[tabValue] === 'number' ? byStatus[tabValue] : null;
+    },
+    markImageBroken: function (url) {
+      var clean = String(url || '').trim();
+      if (!clean || this.brokenImages[clean]) return;
+      this.brokenImages = Object.assign({}, this.brokenImages, (function () {
+        var o = {};
+        o[clean] = true;
+        return o;
+      })());
+    },
     resolveItemImage: function (item) {
       if (!item) return '';
+      var candidates = [];
       if (item.imageUrl && String(item.imageUrl).trim()) {
-        return String(item.imageUrl).trim();
+        candidates.push(String(item.imageUrl).trim());
       }
       var matchedProd = null;
       for (var i = 0; i < this.produkList.length; i++) {
@@ -2038,37 +2081,48 @@ export default {
           break;
         }
       }
-      if (!matchedProd) return '';
-      var tpls =
-        ZcpMasterService && ZcpMasterService.normalizeTemplateSisiList
-          ? ZcpMasterService.normalizeTemplateSisiList(
-              matchedProd.templateSisi,
-              matchedProd.namaSisi,
-              matchedProd.denganSisi
-            )
-          : Array.isArray(matchedProd.templateSisi)
-            ? matchedProd.templateSisi
-            : [];
-      for (var t = 0; t < tpls.length; t++) {
-        var tpl = tpls[t];
-        var matchTplId = item.templateSisiId && tpl.id === item.templateSisiId;
-        var matchTplName =
-          item.namaTemplateSisi &&
-          tpl.namaTemplate &&
-          tpl.namaTemplate.toLowerCase() === String(item.namaTemplateSisi).toLowerCase();
-        var matchModelId =
-          item.shopeeModelId &&
-          Array.isArray(tpl.shopeeModelIds) &&
-          tpl.shopeeModelIds.indexOf(String(item.shopeeModelId)) !== -1;
-        if ((matchTplId || matchTplName || matchModelId) && tpl.imageUrl) {
-          return String(tpl.imageUrl).trim();
+      if (matchedProd) {
+        var tpls =
+          ZcpMasterService && ZcpMasterService.normalizeTemplateSisiList
+            ? ZcpMasterService.normalizeTemplateSisiList(
+                matchedProd.templateSisi,
+                matchedProd.namaSisi,
+                matchedProd.denganSisi
+              )
+            : Array.isArray(matchedProd.templateSisi)
+              ? matchedProd.templateSisi
+              : [];
+        for (var t = 0; t < tpls.length; t++) {
+          var tpl = tpls[t];
+          var matchTplId = item.templateSisiId && tpl.id === item.templateSisiId;
+          var matchTplName =
+            item.namaTemplateSisi &&
+            tpl.namaTemplate &&
+            tpl.namaTemplate.toLowerCase() === String(item.namaTemplateSisi).toLowerCase();
+          var matchModelId =
+            item.shopeeModelId &&
+            Array.isArray(tpl.shopeeModelIds) &&
+            tpl.shopeeModelIds.indexOf(String(item.shopeeModelId)) !== -1;
+          if ((matchTplId || matchTplName || matchModelId) && tpl.imageUrl) {
+            candidates.push(String(tpl.imageUrl).trim());
+          }
+        }
+        if (Array.isArray(matchedProd.images) && matchedProd.images.length && matchedProd.images[0]) {
+          candidates.push(String(matchedProd.images[0]).trim());
+        }
+        if (matchedProd.imageUrl && String(matchedProd.imageUrl).trim()) {
+          candidates.push(String(matchedProd.imageUrl).trim());
         }
       }
-      if (Array.isArray(matchedProd.images) && matchedProd.images.length && matchedProd.images[0]) {
-        return String(matchedProd.images[0]).trim();
-      }
-      if (matchedProd.imageUrl && String(matchedProd.imageUrl).trim()) {
-        return String(matchedProd.imageUrl).trim();
+      for (var c = 0; c < candidates.length; c++) {
+        var u = candidates[c];
+        if (
+          u.indexOf('http://') === 0 &&
+          (u.indexOf('shopee') !== -1 || u.indexOf('susercontent') !== -1)
+        ) {
+          u = 'https://' + u.slice(7);
+        }
+        if (u && !this.brokenImages[u]) return u;
       }
       return '';
     },

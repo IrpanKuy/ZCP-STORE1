@@ -145,10 +145,16 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
   var prodDenganSisi = typeof produk.denganSisi === 'boolean' ? produk.denganSisi : true;
   var prodImages = ZcpMasterService.normalizeImagesArray(produk.images, produk.imageUrl);
   var prodImageUrl = prodImages[0] || '';
+  var prodImageDirty = false;
+  if (!prodImageUrl && itemImageUrl) {
+    prodImages = ZcpMasterService.normalizeImagesArray([itemImageUrl], itemImageUrl);
+    prodImageUrl = prodImages[0] || '';
+    prodImageDirty = Boolean(prodImageUrl);
+  }
   var prodVariantGroups = ZcpMasterService.normalizeVariantGroups(produk.variantGroups);
   var templates = normalizeTemplatesForMatching(produk);
   var matchedTpl = matchTemplateSisi(produk, item);
-  var prodDirty = false;
+  var prodDirty = prodImageDirty;
   var nextItemIds = uniqueStrings(produk.shopeeItemIds);
   if (itemId && nextItemIds.indexOf(itemId) === -1) {
     nextItemIds.push(itemId);
@@ -170,7 +176,7 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       namaTemplate: safeTplName,
       denganSisi: prodDenganSisi,
       sisiList: newSides,
-      imageUrl: itemImageUrl,
+      imageUrl: itemImageUrl || prodImageUrl,
       variantAttributes: buildItemVariantAttributes(null, produk, item && item.model_name),
       tierValues: rawTierValues,
       modelSku: itemModelSku,
@@ -251,6 +257,10 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
 
   if (modelId && matchedTpl.shopeeModelIds.indexOf(modelId) === -1) {
     matchedTpl.shopeeModelIds.push(modelId);
+    prodDirty = true;
+  }
+  if (!matchedTpl.imageUrl && itemImageUrl) {
+    matchedTpl.imageUrl = itemImageUrl;
     prodDirty = true;
   }
 

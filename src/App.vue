@@ -117,6 +117,7 @@
         :status-shopee-list="statusShopeeList"
         :group-sablon-list="groupSablonList"
         :stats="pesananStats"
+        :status-tab-counts="pesananStatusTabCounts"
         :loading="loadingPesanan"
         :searching="loadingPesananQuery"
         :drive-ready="driveReady"
@@ -148,6 +149,7 @@
         :status-shopee-list="statusShopeeList"
         :staff-list="staffList"
         :stats="pesananStats"
+        :status-tab-counts="operasionalStatusTabCounts"
         :loading="loadingPesanan"
         :searching="loadingPesananQuery"
         :user-role="user.role"
@@ -674,6 +676,16 @@ export default {
         urgentPesanan: null,
         unscheduledPesanan: null
       },
+      pesananStatusTabCounts: {
+        all: null,
+        empty: null,
+        byStatus: {}
+      },
+      operasionalStatusTabCounts: {
+        all: null,
+        empty: null,
+        byStatus: {}
+      },
       sablonStats: {
         totalSablon: 0,
         activeSablon: 0,
@@ -894,6 +906,8 @@ export default {
       this.pesananList = [];
       this.shopeeOrdersForProfit = [];
       this.hasMorePesanan = false;
+      this.pesananStatusTabCounts = { all: 0, empty: 0, byStatus: {} };
+      this.operasionalStatusTabCounts = { all: 0, empty: 0, byStatus: {} };
       this.refreshSidebarCounts(true);
       this.refreshPesananStats();
       this.refreshDashboardStats();
@@ -1122,6 +1136,7 @@ export default {
               self.defaultPageSize = cfg.defaultPageSize;
               self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
               if (resolved && self.currentPage === 'operasional' && prevShowCompleted !== self.showCompletedInOperasional) {
+                self.refreshStatusTabCounts('operasional');
                 if (self.operasionalServerFilters) {
                   self.runServerPesananQuery(
                     'operasional',
@@ -1282,6 +1297,7 @@ export default {
             this.refreshSidebarCounts(true);
             if (this.currentPage === 'pesanan' || this.currentPage === 'operasional') {
               this.refreshPesananStats();
+              this.refreshStatusTabCounts(this.currentPage);
               if (this.currentPage === 'pesanan' && this.pesananServerFilters) {
                 this.runServerPesananQuery('pesanan', this.pesananServerFilters);
               } else if (this.currentPage === 'operasional' && this.operasionalServerFilters) {
@@ -1354,6 +1370,50 @@ export default {
         // Abaikan jika gagal hitung agregasi pesanan
       }
     },
+    getCollectedStatusShopeeNames: function () {
+      var seen = {};
+      var names = [];
+      (this.statusShopeeList || []).forEach(function (st) {
+        var nm = st && st.namaStatus ? String(st.namaStatus).trim() : '';
+        if (nm && !seen[nm]) {
+          seen[nm] = true;
+          names.push(nm);
+        }
+      });
+      (this.pesananList || []).forEach(function (o) {
+        var nm = o && o.namaStatusShopee ? String(o.namaStatusShopee).trim() : '';
+        if (nm && !seen[nm]) {
+          seen[nm] = true;
+          names.push(nm);
+        }
+      });
+      return names;
+    },
+    refreshStatusTabCounts: async function (targetPage) {
+      if (
+        !this.user ||
+        !ZcpStatsService ||
+        typeof ZcpStatsService.fetchStatusShopeeCounts !== 'function'
+      ) {
+        return;
+      }
+      var page = targetPage || this.currentPage;
+      if (page !== 'pesanan' && page !== 'operasional') return;
+      var statusNames = this.getCollectedStatusShopeeNames();
+      var onlyActive = page === 'operasional' && !this.showCompletedInOperasional;
+      try {
+        var counts = await ZcpStatsService.fetchStatusShopeeCounts(statusNames, {
+          onlyActive: onlyActive
+        });
+        if (page === 'pesanan') {
+          this.pesananStatusTabCounts = counts;
+        } else {
+          this.operasionalStatusTabCounts = counts;
+        }
+      } catch (e) {
+        // Abaikan jika gagal hitung jumlah status tab
+      }
+    },
     refreshSablonStats: async function () {
       if (!this.user || !ZcpStatsService) return;
       try {
@@ -1402,7 +1462,11 @@ export default {
         this.loadMasterKategoriProduk(false);
         this.loadMasterExpedisi(false);
         this.loadMasterAsalPesanan(false);
-        this.loadMasterStatusShopee(false);
+        this.loadMasterStatusShopee(false).then(() => {
+          if (this.currentPage === 'pesanan') {
+            this.refreshStatusTabCounts('pesanan');
+          }
+        });
         this.loadMasterGroupSablon(false);
         return;
       }
@@ -1416,7 +1480,11 @@ export default {
         this.loadMasterProduk(false);
         this.loadMasterKategoriProduk(false);
         this.loadMasterAsalPesanan(false);
-        this.loadMasterStatusShopee(false);
+        this.loadMasterStatusShopee(false).then(() => {
+          if (this.currentPage === 'operasional') {
+            this.refreshStatusTabCounts('operasional');
+          }
+        });
         this.loadUsers(false);
         return;
       }
@@ -1863,6 +1931,7 @@ export default {
           self.refreshSidebarCounts(true);
           if (self.currentPage === 'pesanan' || self.currentPage === 'operasional') {
             self.refreshPesananStats();
+            self.refreshStatusTabCounts(self.currentPage);
           }
         },
         function (err) {
@@ -1980,12 +2049,14 @@ export default {
     onRefreshOrders: function () {
       if (this.currentPage === 'pesanan') {
         this.refreshPesananStats();
+        this.refreshStatusTabCounts('pesanan');
         this.refreshSidebarCounts(true);
         if (this.pesananServerFilters) {
           this.runServerPesananQuery('pesanan', this.pesananServerFilters);
         }
       } else if (this.currentPage === 'operasional') {
         this.refreshPesananStats();
+        this.refreshStatusTabCounts('operasional');
         this.refreshSidebarCounts(true);
         if (this.operasionalServerFilters) {
           this.runServerPesananQuery('operasional', this.operasionalServerFilters);

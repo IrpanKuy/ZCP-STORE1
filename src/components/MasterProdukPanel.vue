@@ -143,6 +143,8 @@
                   :src="getProductMainImage(item)"
                   :alt="item.namaProduk"
                   class="produk-thumb-sm"
+                  referrerpolicy="no-referrer"
+                  @error="markImageBroken(getProductMainImage(item))"
                 />
                 <span v-else class="item-mini-icon">
                   <span class="material-symbols-rounded" style="font-size: 18px;">checkroom</span>
@@ -266,6 +268,8 @@
             :src="detailActiveImage"
             :alt="detailProduk.namaProduk"
             class="produk-thumb-md"
+            referrerpolicy="no-referrer"
+            @error="markImageBroken(detailActiveImage)"
           />
           <div>
             <h3 class="modal-title">Detail Produk — {{ detailProduk.namaProduk }}</h3>
@@ -302,7 +306,12 @@
               :class="{ 'is-active': detailActiveImage === gUrl }"
               @click="detailActiveImage = gUrl"
             >
-              <img :src="gUrl" :alt="'Foto ' + (gIdx + 1)" />
+              <img
+                :src="gUrl"
+                :alt="'Foto ' + (gIdx + 1)"
+                referrerpolicy="no-referrer"
+                @error="markImageBroken(gUrl)"
+              />
               <span v-if="gIdx === 0" class="detail-gallery-main-dot">Utama</span>
             </button>
           </div>
@@ -334,6 +343,7 @@
                     :src="opt.imageUrl"
                     :alt="opt.label"
                     class="detail-variant-option-thumb"
+                    referrerpolicy="no-referrer"
                   />
                   <span>{{ opt.label }}</span>
                 </span>
@@ -359,6 +369,7 @@
                   :src="resolveTemplateImage(detailProduk, tpl)"
                   :alt="tpl.namaTemplate"
                   class="produk-thumb-sm"
+                  referrerpolicy="no-referrer"
                 />
                 <span class="badge-count">#{{ tIdx + 1 }}</span>
                 <strong style="font-size: 14px;">{{ tpl.namaTemplate }}</strong>
@@ -480,6 +491,7 @@
                     :src="cItem.imageUrl"
                     :alt="cItem.itemName"
                     class="produk-thumb-md"
+                    referrerpolicy="no-referrer"
                   />
                   <span
                     v-if="cItem.images.length > 1"
@@ -515,6 +527,7 @@
                       :src="gImg"
                       :alt="'Galeri ' + (gIdx + 1)"
                       class="catalog-mini-gallery-img"
+                      referrerpolicy="no-referrer"
                     />
                     <span v-if="cItem.images.length > 6" class="form-hint" style="font-size: 11px;">
                       +{{ cItem.images.length - 6 }}
@@ -541,6 +554,7 @@
                           :src="opt.imageUrl"
                           :alt="opt.label"
                           class="detail-variant-option-thumb"
+                          referrerpolicy="no-referrer"
                         />
                         <span>{{ opt.label }}</span>
                       </span>
@@ -599,6 +613,7 @@
                     :src="md.imageUrl"
                     :alt="md.modelName"
                     class="produk-thumb-sm"
+                    referrerpolicy="no-referrer"
                   />
                   <div style="min-width: 0;">
                     <div style="font-weight: 600; font-size: 12.5px; word-break: break-word;">
@@ -745,12 +760,24 @@ function normalizeVariantGroupsForDisplay(rawGroups) {
     });
 }
 
-function extractImagesList(item) {
+function normalizeProductImgUrl(u) {
+  var s = String(u || '').trim();
+  if (!s) return '';
+  if (
+    s.indexOf('http://') === 0 &&
+    (s.indexOf('shopee') !== -1 || s.indexOf('susercontent') !== -1)
+  ) {
+    return 'https://' + s.slice(7);
+  }
+  return s;
+}
+
+function extractImagesList(item, pesananListFallback, brokenMap) {
   var out = [];
   var seen = {};
   var push = function (u) {
-    var s = String(u || '').trim();
-    if (s && !seen[s]) {
+    var s = normalizeProductImgUrl(u);
+    if (s && !(brokenMap && brokenMap[s]) && !seen[s]) {
       seen[s] = true;
       out.push(s);
     }
@@ -758,6 +785,48 @@ function extractImagesList(item) {
   if (item && item.imageUrl) push(item.imageUrl);
   if (item && Array.isArray(item.images)) {
     item.images.forEach(push);
+  }
+  if (item && Array.isArray(item.variantGroups)) {
+    item.variantGroups.forEach(function (vg) {
+      var opts = Array.isArray(vg && vg.options) ? vg.options : [];
+      opts.forEach(function (opt) {
+        if (opt && typeof opt === 'object') {
+          push(opt.imageUrl || (opt.image && opt.image.image_url) || '');
+        }
+      });
+    });
+  }
+  if (item && Array.isArray(item.templateSisi)) {
+    item.templateSisi.forEach(function (tpl) {
+      if (tpl && tpl.imageUrl) {
+        push(tpl.imageUrl);
+      }
+    });
+  }
+  if (!out.length && item && Array.isArray(pesananListFallback) && pesananListFallback.length) {
+    var prodId = String(item.id || '').trim();
+    var prodName = String(item.namaProduk || '').trim().toLowerCase();
+    var shopeeIds = Array.isArray(item.shopeeItemIds) ? item.shopeeItemIds : [];
+    for (var i = 0; i < pesananListFallback.length; i++) {
+      var ord = pesananListFallback[i];
+      var ordItems = Array.isArray(ord && ord.produkItems) ? ord.produkItems : [];
+      for (var k = 0; k < ordItems.length; k++) {
+        var oIt = ordItems[k];
+        if (!oIt || !oIt.imageUrl) continue;
+        var matchId = prodId && oIt.produkId === prodId;
+        var matchShopee =
+          oIt.shopeeItemId && shopeeIds.indexOf(String(oIt.shopeeItemId)) !== -1;
+        var matchName =
+          prodName &&
+          oIt.namaProduk &&
+          String(oIt.namaProduk).trim().toLowerCase() === prodName;
+        if (matchId || matchShopee || matchName) {
+          push(oIt.imageUrl);
+          if (out.length >= 6) break;
+        }
+      }
+      if (out.length >= 6) break;
+    }
   }
   return out;
 }
@@ -772,6 +841,12 @@ export default {
       }
     },
     kategoriProdukList: {
+      type: Array,
+      default: function () {
+        return [];
+      }
+    },
+    pesananList: {
       type: Array,
       default: function () {
         return [];
@@ -803,6 +878,7 @@ export default {
       detailModalOpen: false,
       detailProduk: null,
       detailActiveImage: '',
+      brokenImageMap: {},
       exportingCatalog: false,
       exportProgressText: '',
       catalogModalOpen: false,
@@ -876,7 +952,7 @@ export default {
       return this.filteredList.slice(start, start + size);
     },
     detailGalleryImages: function () {
-      return extractImagesList(this.detailProduk);
+      return extractImagesList(this.detailProduk, this.pesananList, this.brokenImageMap);
     },
     selectedCatalogCount: function () {
       return this.catalogItems.filter(function (it) {
@@ -897,15 +973,29 @@ export default {
         return Boolean(o.label);
       });
     },
+    markImageBroken: function (url) {
+      var clean = normalizeProductImgUrl(url);
+      if (clean && !this.brokenImageMap[clean]) {
+        this.brokenImageMap = Object.assign({}, this.brokenImageMap, (function (k) {
+          var o = {};
+          o[k] = true;
+          return o;
+        })(clean));
+        if (this.detailActiveImage === clean && this.detailProduk) {
+          var nextImgs = extractImagesList(this.detailProduk, this.pesananList, this.brokenImageMap);
+          this.detailActiveImage = nextImgs[0] || '';
+        }
+      }
+    },
     getProductGallery: function (item) {
-      return extractImagesList(item);
+      return extractImagesList(item, this.pesananList, this.brokenImageMap);
     },
     getProductMainImage: function (item) {
-      var list = extractImagesList(item);
+      var list = extractImagesList(item, this.pesananList, this.brokenImageMap);
       return list[0] || '';
     },
     resolveTemplateImage: function (produk, tpl) {
-      if (tpl && tpl.imageUrl) return tpl.imageUrl;
+      if (tpl && tpl.imageUrl) return normalizeProductImgUrl(tpl.imageUrl);
       if (produk && Array.isArray(produk.variantGroups) && produk.variantGroups[0] && tpl) {
         var opts = this.normalizeGroupOptions(produk.variantGroups[0].options);
         var tier0 = Array.isArray(tpl.tierValues) ? tpl.tierValues[0] : '';
@@ -913,7 +1003,7 @@ export default {
           var matched = opts.find(function (o) {
             return o.label.toLowerCase() === String(tier0).toLowerCase();
           });
-          if (matched && matched.imageUrl) return matched.imageUrl;
+          if (matched && matched.imageUrl) return normalizeProductImgUrl(matched.imageUrl);
         }
       }
       return '';
@@ -941,7 +1031,7 @@ export default {
     },
     openDetailModal: function (item) {
       this.detailProduk = item;
-      var imgs = extractImagesList(item);
+      var imgs = extractImagesList(item, this.pesananList, this.brokenImageMap);
       this.detailActiveImage = imgs[0] || '';
       this.detailModalOpen = true;
     },

@@ -107,7 +107,7 @@
               :title="imgIdx === 0 ? 'Foto Utama Produk' : 'Klik untuk jadikan Foto Utama'"
               @click="setMainImage(imgIdx)"
             >
-              <img :src="imgUrl" :alt="'Foto produk ' + (imgIdx + 1)" />
+              <img :src="imgUrl" :alt="'Foto produk ' + (imgIdx + 1)" referrerpolicy="no-referrer" />
               <span v-if="imgIdx === 0" class="shopee-gallery-main-badge">
                 Foto Utama
               </span>
@@ -364,6 +364,7 @@
                           v-if="opt.imageUrl && opt.imageUrl.trim()"
                           :src="opt.imageUrl.trim()"
                           :alt="opt.label || 'Foto varian'"
+                          referrerpolicy="no-referrer"
                         />
                         <span v-else class="material-symbols-rounded" style="font-size: 18px;">add_photo_alternate</span>
                       </button>
@@ -590,6 +591,7 @@
                         :src="row.imageUrl"
                         :alt="row.tierValues[0] || row.namaTemplate"
                         class="shopee-matrix-thumb"
+                        referrerpolicy="no-referrer"
                       />
                       <span v-else class="shopee-matrix-thumb-placeholder">
                         <span class="material-symbols-rounded" style="font-size: 16px;">image</span>

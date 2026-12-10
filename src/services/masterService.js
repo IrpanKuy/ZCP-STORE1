@@ -66,6 +66,18 @@ function normalizeNonNegativeNumber(raw, allowNull) {
   return Math.round(n);
 }
 
+function normalizeImageUrl(rawUrl) {
+  var s = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!s) return '';
+  if (
+    s.indexOf('http://') === 0 &&
+    (s.indexOf('shopee') !== -1 || s.indexOf('susercontent') !== -1)
+  ) {
+    return 'https://' + s.slice(7);
+  }
+  return s;
+}
+
 function normalizeImagesArray(rawImages, fallbackImageUrl) {
   var list = Array.isArray(rawImages)
     ? rawImages
@@ -75,7 +87,12 @@ function normalizeImagesArray(rawImages, fallbackImageUrl) {
   var seen = {};
   var out = [];
   for (var i = 0; i < list.length; i++) {
-    var url = typeof list[i] === 'string' ? list[i].trim() : '';
+    var entry = list[i];
+    var raw =
+      entry && typeof entry === 'object'
+        ? entry.imageUrl || entry.image_url || entry.url || ''
+        : entry;
+    var url = normalizeImageUrl(raw);
     if (!url) continue;
     if (!seen[url]) {
       seen[url] = true;
@@ -84,7 +101,7 @@ function normalizeImagesArray(rawImages, fallbackImageUrl) {
     }
   }
   if (!out.length) {
-    var fallback = typeof fallbackImageUrl === 'string' ? fallbackImageUrl.trim() : '';
+    var fallback = normalizeImageUrl(fallbackImageUrl);
     if (fallback) {
       out.push(fallback);
     }

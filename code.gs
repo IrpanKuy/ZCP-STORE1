@@ -1444,6 +1444,21 @@ function handleShopeeSyncNowAction(payload) {
 }
 
 /**
+ * Helper: normalisasi URL gambar Shopee ke HTTPS jika perlu.
+ */
+function spNormalizeImageUrl(rawUrl) {
+  var s = String(rawUrl || "").trim();
+  if (!s) return "";
+  if (
+    s.indexOf("http://") === 0 &&
+    (s.indexOf("shopee") !== -1 || s.indexOf("susercontent") !== -1)
+  ) {
+    return "https://" + s.slice(7);
+  }
+  return s;
+}
+
+/**
  * Helper: normalisasi array URL gambar produk (unik, trim, maksimal 12 foto).
  */
 function spNormalizeImagesArray(rawImages, fallbackImageUrl) {
@@ -1454,13 +1469,66 @@ function spNormalizeImagesArray(rawImages, fallbackImageUrl) {
   var out = [];
   var seen = {};
   for (var i = 0; i < list.length && out.length < 12; i++) {
-    var url = String(list[i] || "").trim();
+    var entry = list[i];
+    var raw =
+      entry && typeof entry === "object"
+        ? entry.imageUrl || entry.image_url || entry.url || ""
+        : entry;
+    var url = spNormalizeImageUrl(raw);
     if (url && !seen[url]) {
       seen[url] = true;
       out.push(url);
     }
   }
   return out;
+}
+
+/**
+ * Helper: mengekstrak URL gambar produk dari get_item_base_info Shopee
+ * (mendukung image_url_list, image_id_list, dan promotion_image).
+ */
+function spExtractShopeeBaseImages(info) {
+  var urls = [];
+  if (!info || typeof info !== "object") return urls;
+  var imgObj = info.image && typeof info.image === "object" ? info.image : null;
+  if (imgObj) {
+    if (Array.isArray(imgObj.image_url_list)) {
+      urls = urls.concat(imgObj.image_url_list);
+    }
+    if (!urls.length && Array.isArray(imgObj.image_id_list)) {
+      for (var i = 0; i < imgObj.image_id_list.length; i++) {
+        var imgId = String(imgObj.image_id_list[i] || "").trim();
+        if (imgId) {
+          urls.push(
+            imgId.indexOf("http") === 0
+              ? imgId
+              : "https://cf.shopee.co.id/file/" + imgId,
+          );
+        }
+      }
+    }
+  }
+  var promoImg =
+    info.promotion_image && typeof info.promotion_image === "object"
+      ? info.promotion_image
+      : null;
+  if (!urls.length && promoImg) {
+    if (Array.isArray(promoImg.image_url_list)) {
+      urls = urls.concat(promoImg.image_url_list);
+    } else if (Array.isArray(promoImg.image_id_list)) {
+      for (var p = 0; p < promoImg.image_id_list.length; p++) {
+        var pId = String(promoImg.image_id_list[p] || "").trim();
+        if (pId) {
+          urls.push(
+            pId.indexOf("http") === 0
+              ? pId
+              : "https://cf.shopee.co.id/file/" + pId,
+          );
+        }
+      }
+    }
+  }
+  return spNormalizeImagesArray(urls, "");
 }
 
 /**
@@ -1662,11 +1730,7 @@ function fetchShopeeCatalog(options) {
     for (var b = 0; b < baseList.length; b++) {
       var info = baseList[b] || {};
       var idStr = info.item_id ? String(info.item_id).trim() : "";
-      var rawImgUrls =
-        info.image && Array.isArray(info.image.image_url_list)
-          ? info.image.image_url_list
-          : [];
-      var images = spNormalizeImagesArray(rawImgUrls, "");
+      var images = spExtractShopeeBaseImages(info);
       var imageUrl = images.length ? images[0] : "";
       var basePrice = spExtractShopeePrice(info.price_info, 0);
       var baseStock = spExtractShopeeStock(info);
@@ -1697,10 +1761,20 @@ function fetchShopeeCatalog(options) {
             for (var o = 0; o < optList.length; o++) {
               var rawOpt = optList[o] || {};
               var optLabel = spCleanName(rawOpt.option || "", 80);
-              var optImg =
+              var rawOptImgUrl =
                 rawOpt.image && rawOpt.image.image_url
                   ? String(rawOpt.image.image_url).trim()
                   : "";
+              if (!rawOptImgUrl && rawOpt.image && rawOpt.image.image_id) {
+                var rawOptImgId = String(rawOpt.image.image_id).trim();
+                if (rawOptImgId) {
+                  rawOptImgUrl =
+                    rawOptImgId.indexOf("http") === 0
+                      ? rawOptImgId
+                      : "https://cf.shopee.co.id/file/" + rawOptImgId;
+                }
+              }
+              var optImg = spNormalizeImageUrl(rawOptImgUrl);
               indexedOpts.push({
                 label: optLabel,
                 imageUrl: optImg,
@@ -1773,6 +1847,25 @@ function fetchShopeeCatalog(options) {
               ((modelErr && modelErr.message) || String(modelErr)),
           );
         }
+      }
+
+      if (!images.length) {
+        var variantFallbackUrls = [];
+        for (var vgIdx = 0; vgIdx < variantGroups.length; vgIdx++) {
+          var vgOpts = variantGroups[vgIdx].options || [];
+          for (var voIdx = 0; voIdx < vgOpts.length; voIdx++) {
+            if (vgOpts[voIdx] && vgOpts[voIdx].imageUrl) {
+              variantFallbackUrls.push(vgOpts[voIdx].imageUrl);
+            }
+          }
+        }
+        for (var mdIdx = 0; mdIdx < models.length; mdIdx++) {
+          if (models[mdIdx] && models[mdIdx].imageUrl) {
+            variantFallbackUrls.push(models[mdIdx].imageUrl);
+          }
+        }
+        images = spNormalizeImagesArray(variantFallbackUrls, "");
+        imageUrl = images.length ? images[0] : "";
       }
 
       catalogItems.push({
@@ -2798,9 +2891,9 @@ function spResolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) {
   );
   if (!preferredTplName) preferredTplName = "Standar";
 
-  var itemImgUrl = String(
+  var itemImgUrl = spNormalizeImageUrl(
     (item && item.image_info && item.image_info.image_url) || "",
-  ).trim();
+  );
   var itemImages = spNormalizeImagesArray([], itemImgUrl);
   var itemModelSku = String(
     (item && (item.model_sku || item.item_sku)) || "",
@@ -4072,10 +4165,26 @@ function exportShopeeCatalogToFirestore(options) {
             item.itemName || "Produk Shopee " + (item.itemId || i + 1),
             200,
           );
-          var itemImages = spNormalizeImagesArray(item.images, item.imageUrl);
-          var itemMainImage = itemImages.length ? itemImages[0] : "";
           var normalizedGroups = spNormalizeVariantGroups(item.variantGroups);
           var shopeeTemplates = spBuildShopeeCatalogTemplates(item).slice(0, 200);
+          var rawCatalogImgs = Array.isArray(item.images) ? item.images.slice() : [];
+          if (!rawCatalogImgs.length && !item.imageUrl) {
+            for (var gg = 0; gg < normalizedGroups.length; gg++) {
+              var gOpts = normalizedGroups[gg].options || [];
+              for (var go = 0; go < gOpts.length; go++) {
+                if (gOpts[go] && gOpts[go].imageUrl) {
+                  rawCatalogImgs.push(gOpts[go].imageUrl);
+                }
+              }
+            }
+            for (var st = 0; st < shopeeTemplates.length; st++) {
+              if (shopeeTemplates[st] && shopeeTemplates[st].imageUrl) {
+                rawCatalogImgs.push(shopeeTemplates[st].imageUrl);
+              }
+            }
+          }
+          var itemImages = spNormalizeImagesArray(rawCatalogImgs, item.imageUrl);
+          var itemMainImage = itemImages.length ? itemImages[0] : "";
 
           var existing = spFindExistingCatalogProduk(item, existingProdukList);
 

@@ -182,8 +182,8 @@
         @click="selectStatusTab('')"
       >
         <span>Semua</span>
-        <span v-if="statusShopeeFilter === '' && !loading && !searching" class="shopee-tab-count">
-          {{ combinedOrderedList.length }}
+        <span v-if="getStatusTabCount('') !== null" class="shopee-tab-count">
+          {{ getStatusTabCount('') }}
         </span>
       </button>
 
@@ -198,8 +198,8 @@
         @click="selectStatusTab(sName)"
       >
         <span>{{ sName }}</span>
-        <span v-if="statusShopeeFilter === sName && !loading && !searching" class="shopee-tab-count">
-          {{ combinedOrderedList.length }}
+        <span v-if="getStatusTabCount(sName) !== null" class="shopee-tab-count">
+          {{ getStatusTabCount(sName) }}
         </span>
       </button>
 
@@ -212,8 +212,8 @@
         @click="selectStatusTab('__empty__')"
       >
         <span>Tanpa Status</span>
-        <span v-if="statusShopeeFilter === '__empty__' && !loading && !searching" class="shopee-tab-count">
-          {{ combinedOrderedList.length }}
+        <span v-if="getStatusTabCount('__empty__') !== null" class="shopee-tab-count">
+          {{ getStatusTabCount('__empty__') }}
         </span>
       </button>
     </div>
@@ -479,6 +479,7 @@
                   :src="resolveItemImage(pItem)"
                   :alt="pItem.namaProduk"
                   loading="lazy"
+                  referrerpolicy="no-referrer"
                   @error="markImageBroken(resolveItemImage(pItem))"
                 />
               </button>
@@ -855,6 +856,7 @@
                     :src="resolveItemImage(pItem)"
                     :alt="pItem.namaProduk"
                     loading="lazy"
+                    referrerpolicy="no-referrer"
                     @error="markImageBroken(resolveItemImage(pItem))"
                   />
                 </button>
@@ -1321,7 +1323,7 @@
       >
         <span class="material-symbols-rounded" style="font-size: 20px;">close</span>
       </button>
-      <img :src="lightbox.url" :alt="lightbox.caption || 'Preview produk'" class="shopee-lightbox-img" />
+      <img :src="lightbox.url" :alt="lightbox.caption || 'Preview produk'" class="shopee-lightbox-img" referrerpolicy="no-referrer" />
       <div v-if="lightbox.caption" class="shopee-lightbox-caption">{{ lightbox.caption }}</div>
     </div>
   </div>
@@ -1411,6 +1413,12 @@ export default {
     stats: {
       type: Object,
       default: null
+    },
+    statusTabCounts: {
+      type: Object,
+      default: function () {
+        return { all: null, empty: null, byStatus: {} };
+      }
     }
   },
   emits: [
@@ -1830,12 +1838,28 @@ export default {
       this.currentPage = 1;
       this.$emit('query-orders', this.buildServerQueryFilters());
     },
-    refreshAfterMutation: function () {
-      if (this.hasActiveFilters) {
-        this.$emit('query-orders', this.buildServerQueryFilters());
-      } else {
-        this.$emit('refresh-orders');
+    getStatusTabCount: function (tabValue) {
+      var counts = this.statusTabCounts || {};
+      if (tabValue === '') {
+        if (typeof counts.all === 'number') return counts.all;
+        if (this.stats) {
+          if (this.showCompletedInOperasional && typeof this.stats.totalPesanan === 'number') {
+            return this.stats.totalPesanan;
+          }
+          if (!this.showCompletedInOperasional && typeof this.stats.activePesanan === 'number') {
+            return this.stats.activePesanan;
+          }
+        }
+        return null;
       }
+      if (tabValue === '__empty__') {
+        return typeof counts.empty === 'number' ? counts.empty : null;
+      }
+      var byStatus = counts.byStatus && typeof counts.byStatus === 'object' ? counts.byStatus : {};
+      return typeof byStatus[tabValue] === 'number' ? byStatus[tabValue] : null;
+    },
+    refreshAfterMutation: function () {
+      this.$emit('refresh-orders');
     },
     selectStatusTab: function (statusVal) {
       if (this.statusShopeeFilter === statusVal) return;
