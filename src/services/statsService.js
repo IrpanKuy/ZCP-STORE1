@@ -226,6 +226,7 @@ export const ZcpStatsService = {
       runAggregation('master_expedisi', null, null),
       runAggregation('master_asal_pesanan', null, null),
       runAggregation('master_status_shopee', null, null),
+      runAggregation('master_group_sablon', null, null),
       runAggregation('master_helper', null, null),
       runAggregation('master_tugas_helper', null, null)
     ]);
@@ -235,9 +236,14 @@ export const ZcpStatsService = {
       expedisiCount: results[2] && typeof results[2].count === 'number' ? results[2].count : null,
       asalPesananCount: results[3] && typeof results[3].count === 'number' ? results[3].count : null,
       statusShopeeCount: results[4] && typeof results[4].count === 'number' ? results[4].count : null,
-      helperCount: results[5] && typeof results[5].count === 'number' ? results[5].count : null,
-      tugasHelperCount: results[6] && typeof results[6].count === 'number' ? results[6].count : null
+      groupSablonCount: results[5] && typeof results[5].count === 'number' ? results[5].count : null,
+      helperCount: results[6] && typeof results[6].count === 'number' ? results[6].count : null,
+      tugasHelperCount: results[7] && typeof results[7].count === 'number' ? results[7].count : null
     };
+  },
+
+  fetchMasterOverviewStats: async function () {
+    return await this.fetchMasterCounts();
   },
 
   fetchSidebarCounts: async function (user) {
@@ -272,6 +278,7 @@ export const ZcpStatsService = {
       expedisiCount: typeof master.expedisiCount === 'number' ? master.expedisiCount : 0,
       asalPesananCount: typeof master.asalPesananCount === 'number' ? master.asalPesananCount : 0,
       statusShopeeCount: typeof master.statusShopeeCount === 'number' ? master.statusShopeeCount : 0,
+      groupSablonCount: typeof master.groupSablonCount === 'number' ? master.groupSablonCount : 0,
       helperCount: typeof master.helperCount === 'number' ? master.helperCount : 0,
       tugasHelperCount: typeof master.tugasHelperCount === 'number' ? master.tugasHelperCount : 0,
       usersCount: results[4] && typeof results[4].count === 'number' ? results[4].count : 0,

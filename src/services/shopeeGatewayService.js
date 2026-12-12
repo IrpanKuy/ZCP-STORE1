@@ -120,6 +120,18 @@ export const ZcpShopeeGatewayService = {
   },
   exportCatalogToFirestore: function (options, overrideConfig) {
     return postToGas('shopeeExportCatalogToFirestore', options || {}, overrideConfig);
+  },
+  updateProductPrice: function (payload, overrideConfig) {
+    return postToGas('shopeeUpdateProductPrice', payload || {}, overrideConfig);
+  },
+  updateProductStock: function (payload, overrideConfig) {
+    return postToGas('shopeeUpdateProductStock', payload || {}, overrideConfig);
+  },
+  updateProductItem: function (payload, overrideConfig) {
+    return postToGas('shopeeUpdateProductItem', payload || {}, overrideConfig);
+  },
+  updateProductPricingBundle: function (payload, overrideConfig) {
+    return postToGas('shopeeUpdateProductPricingBundle', payload || {}, overrideConfig);
   }
 };
 

@@ -253,22 +253,523 @@ export function normalizeExpedisiAlias(carrier) {
   return raw;
 }
 
+export function normalizeImageUrl(rawUrl) {
+  var s = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!s) return '';
+  if (
+    s.indexOf('http://') === 0 &&
+    (s.indexOf('shopee') !== -1 || s.indexOf('susercontent') !== -1)
+  ) {
+    return 'https://' + s.slice(7);
+  }
+  return s;
+}
+
+export function extractOptionImageUrl(item) {
+  if (!item || typeof item !== 'object') return '';
+  if (typeof item.imageUrl === 'string' && item.imageUrl.trim()) {
+    return normalizeImageUrl(item.imageUrl);
+  }
+  if (typeof item.image_url === 'string' && item.image_url.trim()) {
+    return normalizeImageUrl(item.image_url);
+  }
+  if (item.image && typeof item.image === 'object') {
+    if (typeof item.image.image_url === 'string' && item.image.image_url.trim()) {
+      return normalizeImageUrl(item.image.image_url);
+    }
+    if (typeof item.image.image_id === 'string' && item.image.image_id.trim()) {
+      return 'https://cf.shopee.co.id/file/' + item.image.image_id.trim();
+    }
+  }
+  if (typeof item.image_id === 'string' && item.image_id.trim()) {
+    return 'https://cf.shopee.co.id/file/' + item.image_id.trim();
+  }
+  return '';
+}
+
+/**
+ * Normalisasi struktur pohon variantGroups:
+ * [{ id, name, denganSisi (MAX 1 group true!), options: [{ label, imageUrl, sisiList }] }]
+ */
+export function normalizeVariantGroups(rawGroups) {
+  if (!Array.isArray(rawGroups)) return [];
+  var seenGroup = {};
+  var seenId = {};
+  var out = [];
+  var foundActiveSisiGroup = false;
+
+  for (var i = 0; i < rawGroups.length; i++) {
+    var g = rawGroups[i] || {};
+    var name = String(g.name || g.namaGroup || g.variation_name || '').trim();
+    if (!name) continue;
+    var key = name.toLowerCase();
+    if (seenGroup[key]) continue;
+
+    var rawOpts = Array.isArray(g.options)
+      ? g.options
+      : Array.isArray(g.option_list)
+        ? g.option_list
+        : Array.isArray(g.variation_option_list)
+          ? g.variation_option_list
+          : typeof g.optionsText === 'string'
+            ? g.optionsText.split(',')
+            : [];
+
+    var wantDenganSisi = Boolean(g.denganSisi);
+    var groupDenganSisi = wantDenganSisi && !foundActiveSisiGroup;
+
+    var seenOpt = {};
+    var opts = [];
+    for (var j = 0; j < rawOpts.length; j++) {
+      var item = rawOpts[j];
+      var label = '';
+      var imageUrl = '';
+      var sisiList = [];
+      if (typeof item === 'string') {
+        label = item.trim();
+      } else if (item && typeof item === 'object') {
+        label = String(
+          item.label || item.option || item.variation_option_name || item.name || ''
+        ).trim();
+        imageUrl = extractOptionImageUrl(item);
+        sisiList = groupDenganSisi ? uniqueStrings(item.sisiList) : [];
+      }
+      if (!label) continue;
+      var optKey = label.toLowerCase();
+      if (seenOpt[optKey] !== undefined) {
+        var existingOpt = opts[seenOpt[optKey]];
+        if (!existingOpt.imageUrl && imageUrl) {
+          existingOpt.imageUrl = imageUrl;
+        }
+        if (groupDenganSisi && sisiList.length) {
+          existingOpt.sisiList = uniqueStrings((existingOpt.sisiList || []).concat(sisiList));
+        }
+        continue;
+      }
+      seenOpt[optKey] = opts.length;
+      opts.push({
+        label: label,
+        imageUrl: imageUrl,
+        sisiList: groupDenganSisi ? sisiList : []
+      });
+    }
+
+    if (!opts.length) continue;
+
+    seenGroup[key] = true;
+    if (groupDenganSisi) {
+      foundActiveSisiGroup = true;
+    }
+
+    var rawId = String(g.id || '').trim() || 'vg_' + (out.length + 1);
+    var finalId = rawId;
+    var idSuffix = 2;
+    while (seenId[finalId]) {
+      finalId = rawId + '_' + idSuffix;
+      idSuffix += 1;
+    }
+    seenId[finalId] = true;
+
+    out.push({
+      id: finalId,
+      name: name,
+      denganSisi: groupDenganSisi,
+      options: opts
+    });
+  }
+  return out;
+}
+
+export function getActiveSisiVariantGroup(variantGroups) {
+  var groups = Array.isArray(variantGroups) ? variantGroups : [];
+  for (var i = 0; i < groups.length; i++) {
+    if (groups[i] && groups[i].denganSisi === true) {
+      return { group: groups[i], index: i };
+    }
+  }
+  return null;
+}
+
+function getAttrValueByGroupName(attrs, groupName) {
+  if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return '';
+  if (typeof attrs[groupName] === 'string' && attrs[groupName].trim()) {
+    return attrs[groupName].trim();
+  }
+  var normTarget = normalizeText(groupName);
+  if (!normTarget) return '';
+  var keys = Object.keys(attrs);
+  for (var i = 0; i < keys.length; i++) {
+    if (normalizeText(keys[i]) === normTarget) {
+      var val = String(attrs[keys[i]] || '').trim();
+      if (val) return val;
+    }
+  }
+  return '';
+}
+
+export function matchOptionInVariantGroup(candidateValue, options) {
+  var normVal = normalizeText(candidateValue);
+  if (!normVal || !Array.isArray(options) || !options.length) return null;
+
+  // Pass 1: exact normalized match
+  for (var i = 0; i < options.length; i++) {
+    var opt = options[i];
+    if (!opt || !opt.label) continue;
+    if (normalizeText(opt.label) === normVal) {
+      return opt;
+    }
+  }
+
+  // Pass 2: longest substring match
+  var bestOpt = null;
+  var bestScore = 0;
+  for (var j = 0; j < options.length; j++) {
+    var opt2 = options[j];
+    if (!opt2 || !opt2.label) continue;
+    var normOpt = normalizeText(opt2.label);
+    if (normOpt.length < 2) continue;
+    if (normVal.indexOf(normOpt) !== -1 || normOpt.indexOf(normVal) !== -1) {
+      var score = Math.min(normVal.length, normOpt.length);
+      if (score > bestScore) {
+        bestScore = score;
+        bestOpt = opt2;
+      }
+    }
+  }
+  return bestOpt;
+}
+
+export function matchOptionFromSegments(segments, options) {
+  var segs = Array.isArray(segments) ? segments : [];
+  var opts = Array.isArray(options) ? options : [];
+  if (!segs.length || !opts.length) return null;
+
+  // Pass 1: exact normalized match on any segment
+  for (var i = 0; i < segs.length; i++) {
+    var normSeg = normalizeText(segs[i]);
+    if (!normSeg) continue;
+    for (var j = 0; j < opts.length; j++) {
+      if (opts[j] && normalizeText(opts[j].label) === normSeg) {
+        return opts[j];
+      }
+    }
+  }
+
+  // Pass 2: longest substring match across all segments
+  var bestOpt = null;
+  var bestScore = 0;
+  for (var s = 0; s < segs.length; s++) {
+    var ns = normalizeText(segs[s]);
+    if (ns.length < 2) continue;
+    for (var k = 0; k < opts.length; k++) {
+      var opt = opts[k];
+      if (!opt || !opt.label) continue;
+      var no = normalizeText(opt.label);
+      if (no.length < 2) continue;
+      if (ns.indexOf(no) !== -1 || no.indexOf(ns) !== -1) {
+        var score = Math.min(ns.length, no.length);
+        if (score > bestScore) {
+          bestScore = score;
+          bestOpt = opt;
+        }
+      }
+    }
+  }
+  return bestOpt;
+}
+
+export function resolveOptionFromVariantGroup(target, group, groupIndex) {
+  if (!target || typeof target !== 'object' || !group || !Array.isArray(group.options)) {
+    return null;
+  }
+  var opts = group.options;
+
+  // a) variantAttributes[group.name]
+  var attrVal = getAttrValueByGroupName(target.variantAttributes, group.name);
+  if (attrVal) {
+    var byAttr = matchOptionInVariantGroup(attrVal, opts);
+    if (byAttr) return byAttr;
+  }
+
+  // b) tierValues[groupIndex]
+  if (
+    typeof groupIndex === 'number' &&
+    groupIndex >= 0 &&
+    Array.isArray(target.tierValues) &&
+    target.tierValues[groupIndex]
+  ) {
+    var byTier = matchOptionInVariantGroup(target.tierValues[groupIndex], opts);
+    if (byTier) return byTier;
+  }
+
+  // c) segments from shopeeModelName / namaTemplateSisi / namaTemplate
+  var rawSources = [target.shopeeModelName, target.namaTemplateSisi, target.namaTemplate];
+  var segCandidates = [];
+  var seenSeg = {};
+  for (var r = 0; r < rawSources.length; r++) {
+    var src = String(rawSources[r] || '').trim();
+    if (!src) continue;
+    var parts = extractRawModelSegments(src);
+    for (var p = 0; p < parts.length; p++) {
+      var pk = normalizeText(parts[p]);
+      if (pk && !seenSeg[pk]) {
+        seenSeg[pk] = true;
+        segCandidates.push(parts[p]);
+      }
+    }
+    var fullKey = normalizeText(src);
+    if (fullKey && !seenSeg[fullKey]) {
+      seenSeg[fullKey] = true;
+      segCandidates.push(src);
+    }
+  }
+
+  if (segCandidates.length) {
+    return matchOptionFromSegments(segCandidates, opts);
+  }
+  return null;
+}
+
+function findLinkedMasterProdukForOrderItem(orderItem, produkList) {
+  if (!orderItem || !Array.isArray(produkList) || !produkList.length) return null;
+
+  var prodId = String(orderItem.produkId || '').trim();
+  if (prodId) {
+    for (var i = 0; i < produkList.length; i++) {
+      if (produkList[i] && String(produkList[i].id || '').trim() === prodId) {
+        return produkList[i];
+      }
+    }
+  }
+
+  var shopeeItemId = String(orderItem.shopeeItemId || '').trim();
+  if (shopeeItemId) {
+    for (var j = 0; j < produkList.length; j++) {
+      var ids = produkList[j] && Array.isArray(produkList[j].shopeeItemIds)
+        ? produkList[j].shopeeItemIds
+        : [];
+      for (var k = 0; k < ids.length; k++) {
+        if (String(ids[k] || '').trim() === shopeeItemId) {
+          return produkList[j];
+        }
+      }
+    }
+  }
+
+  var normName = normalizeText(orderItem.namaProduk);
+  if (normName) {
+    for (var m = 0; m < produkList.length; m++) {
+      if (produkList[m] && normalizeText(produkList[m].namaProduk) === normName) {
+        return produkList[m];
+      }
+    }
+  }
+
+  return null;
+}
+
+function findMatchingTemplateOnProduk(orderItem, prod) {
+  if (!orderItem || !prod || !Array.isArray(prod.templateSisi) || !prod.templateSisi.length) {
+    return null;
+  }
+  var tpls = prod.templateSisi;
+  var modelId = String(orderItem.shopeeModelId || '').trim();
+  if (modelId && modelId !== '0') {
+    for (var i = 0; i < tpls.length; i++) {
+      var mIds = Array.isArray(tpls[i] && tpls[i].shopeeModelIds) ? tpls[i].shopeeModelIds : [];
+      for (var k = 0; k < mIds.length; k++) {
+        if (String(mIds[k] || '').trim() === modelId) return tpls[i];
+      }
+    }
+  }
+
+  var tplId = String(orderItem.templateSisiId || '').trim();
+  if (tplId) {
+    for (var j = 0; j < tpls.length; j++) {
+      if (tpls[j] && String(tpls[j].id || '').trim() === tplId) return tpls[j];
+    }
+  }
+
+  var normModel = normalizeText(orderItem.shopeeModelName);
+  if (normModel) {
+    for (var a = 0; a < tpls.length; a++) {
+      if (tpls[a] && normalizeText(tpls[a].namaTemplate) === normModel) return tpls[a];
+    }
+  }
+
+  var normTplName = normalizeText(orderItem.namaTemplateSisi);
+  if (normTplName) {
+    for (var b = 0; b < tpls.length; b++) {
+      if (tpls[b] && normalizeText(tpls[b].namaTemplate) === normTplName) return tpls[b];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolusi sisi sablon otoritatif dari Master Produk terkait (Req #5).
+ * Memprioritaskan group variantGroups PERTAMA dengan denganSisi === true.
+ */
+export function resolveOrderItemSidesFromMaster(orderItem, produkList) {
+  if (!orderItem || typeof orderItem !== 'object') return [];
+  var fallbackSides = uniqueStrings(orderItem.namaSisi);
+
+  if (!Array.isArray(produkList) || !produkList.length) {
+    return fallbackSides;
+  }
+
+  var prod = findLinkedMasterProdukForOrderItem(orderItem, produkList);
+  if (!prod) {
+    return fallbackSides;
+  }
+
+  var groups = normalizeVariantGroups(prod.variantGroups);
+  if (groups.length > 0) {
+    var activeInfo = getActiveSisiVariantGroup(groups);
+    if (!activeInfo) {
+      // Produk memiliki variantGroups tetapi TIDAK ADA group dengan denganSisi === true => Tanpa Sisi
+      return [];
+    }
+
+    var activeGroup = activeInfo.group;
+    var gIdx = activeInfo.index;
+
+    // a) & b) variantAttributes[activeGroup.name] atau tierValues[gIdx]
+    var attrVal = getAttrValueByGroupName(orderItem.variantAttributes, activeGroup.name);
+    if (attrVal) {
+      var optByAttr = matchOptionInVariantGroup(attrVal, activeGroup.options);
+      if (optByAttr) return uniqueStrings(optByAttr.sisiList);
+    }
+
+    if (Array.isArray(orderItem.tierValues) && orderItem.tierValues[gIdx]) {
+      var optByTier = matchOptionInVariantGroup(orderItem.tierValues[gIdx], activeGroup.options);
+      if (optByTier) return uniqueStrings(optByTier.sisiList);
+    }
+
+    // c) Cocokkan via prod.templateSisi untuk mendapat variantAttributes / tierValues
+    var matchedTpl = findMatchingTemplateOnProduk(orderItem, prod);
+    if (matchedTpl) {
+      var optByTpl = resolveOptionFromVariantGroup(matchedTpl, activeGroup, gIdx);
+      if (optByTpl) return uniqueStrings(optByTpl.sisiList);
+    }
+
+    // d) Split shopeeModelName / namaTemplateSisi segments dan cocokkan dengan activeGroup.options
+    var optBySegs = resolveOptionFromVariantGroup(
+      {
+        shopeeModelName: orderItem.shopeeModelName,
+        namaTemplateSisi: orderItem.namaTemplateSisi
+      },
+      activeGroup,
+      gIdx
+    );
+    if (optBySegs) return uniqueStrings(optBySegs.sisiList);
+
+    // Fallback jika belum ketemu option tertentu
+    if (matchedTpl && Array.isArray(matchedTpl.sisiList) && matchedTpl.sisiList.length) {
+      return uniqueStrings(matchedTpl.sisiList);
+    }
+    return fallbackSides;
+  }
+
+  // Produk legacy tanpa variantGroups
+  if (prod.denganSisi === false) {
+    return [];
+  }
+  if (fallbackSides.length > 0) {
+    return fallbackSides;
+  }
+  var legacyTpl = findMatchingTemplateOnProduk(orderItem, prod);
+  if (legacyTpl && legacyTpl.denganSisi !== false && Array.isArray(legacyTpl.sisiList)) {
+    return uniqueStrings(legacyTpl.sisiList);
+  }
+  return fallbackSides;
+}
+
+var SHOPEE_SHIPPED_OR_CLOSED_CODES = {
+  SHIPPED: true,
+  TO_CONFIRM_RECEIVE: true,
+  COMPLETED: true,
+  CANCELLED: true,
+  IN_CANCEL: true,
+  TO_RETURN: true
+};
+
+var SHOPEE_SHIPPED_OR_CLOSED_LABELS = {
+  dikirim: true,
+  'menunggu konfirmasi': true,
+  selesai: true,
+  dibatalkan: true,
+  'pengajuan batal': true,
+  pengembalian: true
+};
+
+/**
+ * Mengembalikan true jika pesanan Shopee sudah berstatus dikirim / selesai / dibatalkan / pengembalian (Req #2).
+ */
+export function isShopeeOrderShippedOrClosed(order) {
+  if (!order || typeof order !== 'object') return false;
+  var statusCode = String(order.shopeeOrderStatus || '').toUpperCase().trim();
+  if (statusCode && SHOPEE_SHIPPED_OR_CLOSED_CODES[statusCode]) {
+    return true;
+  }
+  var statusLabel = String(order.namaStatusShopee || '').toLowerCase().trim();
+  if (statusLabel && SHOPEE_SHIPPED_OR_CLOSED_LABELS[statusLabel]) {
+    return true;
+  }
+  return false;
+}
+
 export function normalizeTemplatesForMatching(produk) {
   var rawTpls = Array.isArray(produk && produk.templateSisi) ? produk.templateSisi : [];
+  var variantGroups = normalizeVariantGroups(produk && produk.variantGroups);
+  var activeSisiInfo = getActiveSisiVariantGroup(variantGroups);
   var productDenganSisi =
-    produk && typeof produk.denganSisi === 'boolean' ? produk.denganSisi : true;
+    variantGroups.length > 0
+      ? Boolean(activeSisiInfo)
+      : produk && typeof produk.denganSisi === 'boolean'
+        ? produk.denganSisi
+        : true;
+
   var out = [];
   for (var i = 0; i < rawTpls.length; i++) {
     var t = rawTpls[i] || {};
     var name = cleanMasterName(t.namaTemplate, 120);
     if (!name) continue;
-    var tplDenganSisi = !productDenganSisi
-      ? false
-      : typeof t.denganSisi === 'boolean'
-        ? t.denganSisi
-        : true;
-    var sides = tplDenganSisi ? uniqueStrings(t.sisiList) : [];
-    if (tplDenganSisi && !sides.length) continue;
+    var tplDenganSisi = false;
+    var sides = [];
+    if (variantGroups.length > 0) {
+      if (activeSisiInfo) {
+        var matchedOpt = resolveOptionFromVariantGroup(
+          {
+            variantAttributes: t.variantAttributes,
+            tierValues: t.tierValues,
+            namaTemplate: name
+          },
+          activeSisiInfo.group,
+          activeSisiInfo.index
+        );
+        if (matchedOpt) {
+          sides = uniqueStrings(matchedOpt.sisiList);
+          tplDenganSisi = sides.length > 0;
+        } else {
+          tplDenganSisi = typeof t.denganSisi === 'boolean' ? t.denganSisi : true;
+          sides = tplDenganSisi ? uniqueStrings(t.sisiList) : [];
+          tplDenganSisi = sides.length > 0;
+        }
+      } else {
+        tplDenganSisi = false;
+        sides = [];
+      }
+    } else {
+      tplDenganSisi = !productDenganSisi
+        ? false
+        : typeof t.denganSisi === 'boolean'
+          ? t.denganSisi
+          : true;
+      sides = tplDenganSisi ? uniqueStrings(t.sisiList) : [];
+      if (tplDenganSisi && !sides.length) continue;
+    }
     out.push({
       id: String(t.id || '').trim() || 'tpl_' + (i + 1),
       namaTemplate: name,
@@ -304,7 +805,7 @@ export function normalizeTemplatesForMatching(produk) {
       autoCreatedFromShopee: Boolean(t.autoCreatedFromShopee)
     });
   }
-  if (!out.length && productDenganSisi) {
+  if (!out.length && productDenganSisi && !variantGroups.length) {
     var fallbackSides = uniqueStrings(produk && produk.namaSisi);
     if (fallbackSides.length) {
       out.push({
@@ -389,6 +890,16 @@ export function matchTemplateSisi(produk, item) {
       var mIds = templates[i].shopeeModelIds || [];
       for (var k = 0; k < mIds.length; k++) {
         if (String(mIds[k]).trim() === modelId) return templates[i];
+      }
+    }
+  }
+
+  // Exact full model name match before individual segments (prevents collapsing "1 LOGO ATAS, XL" to "1 LOGO ATAS, S")
+  var normRawModel = normalizeText(rawModel);
+  if (normRawModel) {
+    for (var f = 0; f < templates.length; f++) {
+      if (normalizeText(templates[f].namaTemplate) === normRawModel) {
+        return templates[f];
       }
     }
   }

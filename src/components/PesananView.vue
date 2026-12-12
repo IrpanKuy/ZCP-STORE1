@@ -65,7 +65,7 @@
           type="button"
           class="btn btn-secondary"
           :disabled="syncingShopee"
-          title="Tarik pesanan terbaru (Perlu Dikirim) dari Shopee melalui code.gs"
+          title="Tarik semua pesanan Pesanan Belum Diproses & Telah Diproses (All Time) dari Shopee melalui code.gs"
           @click="$emit('sync-shopee')"
         >
           <span v-if="syncingShopee" class="spinner spinner-sm"></span>
@@ -297,7 +297,7 @@
 
       <div class="shopee-orders-container">
         <article
-          v-for="order in paginatedList"
+          v-for="order in displayedList"
           :key="order.id"
           class="shopee-order-card"
           :class="{ 'is-done': order.statusSelesai }"
@@ -382,7 +382,7 @@
                     type="button"
                     class="shopee-item-thumb is-clickable"
                     :title="'Perbesar foto ' + (item.namaProduk || 'produk')"
-                    @click="openImageLightbox(resolveItemImage(item), item.namaProduk + (item.namaTemplateSisi ? ' — ' + item.namaTemplateSisi : ''))"
+                    @click="openImageLightbox(resolveItemImage(item), item.namaProduk + (getItemVariantDisplay(item) ? ' — ' + getItemVariantDisplay(item) : ''))"
                   >
                     <img
                       :src="resolveItemImage(item)"
@@ -408,11 +408,11 @@
                     </div>
 
                     <div
-                      v-if="item.namaTemplateSisi || item.shopeeModelName || hasVariantAttributes(item) || item.modelSku"
+                      v-if="getItemVariantDisplay(item) || hasVariantAttributes(item) || item.modelSku"
                       class="shopee-item-variant-line"
                     >
-                      <span v-if="item.namaTemplateSisi || item.shopeeModelName">
-                        Variasi: <strong>{{ item.namaTemplateSisi || item.shopeeModelName }}</strong>
+                      <span v-if="getItemVariantDisplay(item)">
+                        Variasi: <strong>{{ getItemVariantDisplay(item) }}</strong>
                       </span>
                       <span
                         v-for="attr in getVariantAttributeList(item)"
@@ -427,9 +427,9 @@
                     </div>
 
                     <div class="shopee-item-side-row">
-                      <template v-if="item.namaSisi && item.namaSisi.length">
+                      <template v-if="getResolvedItemSides(item).length">
                         <span
-                          v-for="(sisi, sIdx) in item.namaSisi"
+                          v-for="(sisi, sIdx) in getResolvedItemSides(item)"
                           :key="sIdx"
                           class="chip"
                         >
@@ -621,22 +621,55 @@
       </div>
     </template>
 
-    <table-pagination
-      v-if="!loading && !searching && displayedList.length"
-      :total-items="displayedList.length"
-      :current-page="currentPage"
-      :page-size="localPageSize"
-      @update:current-page="currentPage = $event"
-      @update:page-size="onLocalPageSizeChange"
-    ></table-pagination>
-
     <div
-      v-if="hasMore && !loading && !searching"
-      style="padding: 12px 20px; border-top: 1px solid var(--border-color); text-align: center;"
+      v-if="!loading && !searching && (displayedList.length || currentServerPage > 1)"
+      class="server-pagination-bar"
     >
-      <button type="button" class="btn btn-secondary btn-sm" @click="$emit('load-more')">
-        <span>Muat Pesanan Lebih Banyak (+50)</span>
-      </button>
+      <div class="server-pagination-info">
+        <span>
+          Menampilkan <strong>{{ displayedList.length }}</strong> pesanan
+          <template v-if="serverPaginationTotalCount !== null">
+            &bull; Total <strong>{{ serverPaginationTotalCount }}</strong> pesanan
+          </template>
+        </span>
+        <label class="server-pagination-size">
+          <span>Tampilkan:</span>
+          <select
+            class="filter-select"
+            :value="String(currentServerPageSize)"
+            aria-label="Jumlah pesanan per halaman"
+            @change="onServerPageSizeChange($event.target.value)"
+          >
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="server-pagination-controls">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="loading || searching || !serverHasPrev"
+          @click="$emit('prev-page')"
+        >
+          <span class="material-symbols-rounded" style="font-size: 17px;">chevron_left</span>
+          <span>Sebelumnya</span>
+        </button>
+
+        <span class="server-pagination-page-pill">Halaman {{ currentServerPage }}</span>
+
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="loading || searching || !serverHasMore"
+          @click="$emit('next-page')"
+        >
+          <span>Berikutnya</span>
+          <span class="material-symbols-rounded" style="font-size: 17px;">chevron_right</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -766,8 +799,8 @@
                   </span>
                 </div>
                 <div class="shopee-item-variant-line">
-                  <span v-if="item.namaTemplateSisi || item.shopeeModelName">
-                    Variasi: <strong>{{ item.namaTemplateSisi || item.shopeeModelName }}</strong>
+                  <span v-if="getItemVariantDisplay(item)">
+                    Variasi: <strong>{{ getItemVariantDisplay(item) }}</strong>
                   </span>
                   <span
                     v-for="attr in getVariantAttributeList(item)"
@@ -779,8 +812,8 @@
                   <span v-if="item.modelSku" class="shopee-item-sku">SKU: {{ item.modelSku }}</span>
                 </div>
                 <div class="shopee-item-side-row">
-                  <template v-if="item.namaSisi && item.namaSisi.length">
-                    <span v-for="(sisi, sIdx) in item.namaSisi" :key="sIdx" class="chip">{{ sisi }}</span>
+                  <template v-if="getResolvedItemSides(item).length">
+                    <span v-for="(sisi, sIdx) in getResolvedItemSides(item)" :key="sIdx" class="chip">{{ sisi }}</span>
                   </template>
                   <span v-else class="shopee-item-no-side-badge">Tanpa Sisi</span>
                 </div>
@@ -1644,6 +1677,12 @@ export default {
         return { all: null, empty: null, byStatus: {} };
       }
     },
+    pageInfo: {
+      type: Object,
+      default: function () {
+        return { page: 1, pageSize: 10, hasMore: false, hasPrev: false, serverMode: true };
+      }
+    },
     shopeeSyncState: {
       type: Object,
       default: null
@@ -1656,8 +1695,9 @@ export default {
     'request-confirm',
     'go-master',
     'refresh-group-sablon',
-    'load-more',
-    'request-page-size',
+    'prev-page',
+    'next-page',
+    'change-page-size',
     'query-orders',
     'refresh-orders',
     'sync-shopee',
@@ -1826,15 +1866,50 @@ export default {
       });
       return names.sort();
     },
-    // Display server-returned pesananList directly without redundant client-side hiding
+    // Display server-returned pesananList directly without client-side slicing
     displayedList: function () {
       return Array.isArray(this.pesananList) ? this.pesananList : [];
     },
-    paginatedList: function () {
-      if (this.localPageSize === 'all') return this.displayedList;
-      var size = Number(this.localPageSize) || 10;
-      var start = (this.currentPage - 1) * size;
-      return this.displayedList.slice(start, start + size);
+    currentServerPage: function () {
+      return this.pageInfo && Number(this.pageInfo.page) > 0 ? Number(this.pageInfo.page) : 1;
+    },
+    currentServerPageSize: function () {
+      var n = this.pageInfo && Number(this.pageInfo.pageSize);
+      if (n === 10 || n === 25 || n === 50) return n;
+      var def = Number(this.defaultPageSize);
+      if (def === 10 || def === 25 || def === 50) return def;
+      return 10;
+    },
+    serverHasMore: function () {
+      if (this.pageInfo && typeof this.pageInfo.hasMore === 'boolean') {
+        return this.pageInfo.hasMore;
+      }
+      return Boolean(this.hasMore);
+    },
+    serverHasPrev: function () {
+      if (this.pageInfo && typeof this.pageInfo.hasPrev === 'boolean') {
+        return this.pageInfo.hasPrev;
+      }
+      return this.currentServerPage > 1;
+    },
+    serverPaginationTotalCount: function () {
+      var hasNonTabFilter = Boolean(
+        (this.searchQuery || '').trim() ||
+          this.statusFilter !== 'all' ||
+          this.kategoriFilter ||
+          this.produkFilter ||
+          this.asalFilter
+      );
+      if (hasNonTabFilter) return null;
+      if (this.statusShopeeFilter) {
+        var tabCnt = this.getStatusTabCount(this.statusShopeeFilter);
+        return typeof tabCnt === 'number' ? tabCnt : null;
+      }
+      if (this.stats && typeof this.stats.totalPesanan === 'number') {
+        return this.stats.totalPesanan;
+      }
+      var allCnt = this.getStatusTabCount('');
+      return typeof allCnt === 'number' ? allCnt : null;
     },
     formTotalPcs: function () {
       return (this.form.produkItems || []).reduce(function (sum, row) {
@@ -1878,32 +1953,25 @@ export default {
       if (this.stats && typeof this.stats.totalPesanan === 'number') {
         return this.stats.totalPesanan;
       }
-      return this.pesananList.length;
+      return this.stats && this.stats.totalPesanan === null && this.loading ? '…' : 0;
     },
     totalPcsCount: function () {
       if (this.stats && typeof this.stats.totalPcs === 'number') {
         return this.stats.totalPcs;
       }
-      var self = this;
-      return this.pesananList.reduce(function (sum, item) {
-        return sum + self.getOrderTotalQty(item);
-      }, 0);
+      return this.stats && this.stats.totalPcs === null && this.loading ? '…' : 0;
     },
     activeOrdersCount: function () {
       if (this.stats && typeof this.stats.activePesanan === 'number') {
         return this.stats.activePesanan;
       }
-      return this.pesananList.filter(function (o) {
-        return !o.statusSelesai;
-      }).length;
+      return this.stats && this.stats.activePesanan === null && this.loading ? '…' : 0;
     },
     doneOrdersCount: function () {
       if (this.stats && typeof this.stats.donePesanan === 'number') {
         return this.stats.donePesanan;
       }
-      return this.pesananList.filter(function (o) {
-        return o.statusSelesai;
-      }).length;
+      return this.stats && this.stats.donePesanan === null && this.loading ? '…' : 0;
     }
   },
   mounted: function () {
@@ -1980,9 +2048,10 @@ export default {
       this.sortOrder = 'newest';
       this.emitServerQuery();
     },
-    onLocalPageSizeChange: function (val) {
-      this.localPageSize = val;
-      this.$emit('request-page-size', val);
+    onServerPageSizeChange: function (val) {
+      var n = Number(val) || 10;
+      this.localPageSize = n;
+      this.$emit('change-page-size', n);
     },
     formatDate: function (ts) {
       return ZcpPesananService.formatDate(ts);
@@ -2126,18 +2195,107 @@ export default {
       }
       return '';
     },
+    findMatchedMasterProdukForItem: function (item) {
+      if (!item || !Array.isArray(this.produkList)) return null;
+      var pid = String(item.produkId || '').trim();
+      var shopeeItemId = String(item.shopeeItemId || '').trim();
+      var normName = String(item.namaProduk || '').trim().toLowerCase();
+      for (var i = 0; i < this.produkList.length; i++) {
+        var p = this.produkList[i];
+        if (p && pid && p.id === pid) return p;
+      }
+      if (shopeeItemId) {
+        for (var j = 0; j < this.produkList.length; j++) {
+          var p2 = this.produkList[j];
+          if (p2 && Array.isArray(p2.shopeeItemIds) && p2.shopeeItemIds.indexOf(shopeeItemId) !== -1) {
+            return p2;
+          }
+        }
+      }
+      if (normName) {
+        for (var k = 0; k < this.produkList.length; k++) {
+          var p3 = this.produkList[k];
+          if (p3 && String(p3.namaProduk || '').trim().toLowerCase() === normName) return p3;
+        }
+      }
+      return null;
+    },
+    getItemVariantDisplay: function (item) {
+      if (!item) return '';
+      var modelName = String(item.shopeeModelName || '').trim();
+      if (modelName) return modelName;
+      if (Array.isArray(item.tierValues) && item.tierValues.length) {
+        var joined = item.tierValues
+          .map(function (v) {
+            return String(v || '').trim();
+          })
+          .filter(Boolean)
+          .join(', ');
+        if (joined) return joined;
+      }
+      return String(item.namaTemplateSisi || '').trim();
+    },
+    getResolvedItemSides: function (item) {
+      if (!item) return [];
+      if (
+        ZcpPesananService &&
+        typeof ZcpPesananService.resolveOrderItemSidesFromMaster === 'function'
+      ) {
+        return ZcpPesananService.resolveOrderItemSidesFromMaster(item, this.produkList);
+      }
+      return item.denganSisi !== false && Array.isArray(item.namaSisi) ? item.namaSisi : [];
+    },
     hasVariantAttributes: function (item) {
       return this.getVariantAttributeList(item).length > 0;
     },
     getVariantAttributeList: function (item) {
-      if (!item || !item.variantAttributes || typeof item.variantAttributes !== 'object') {
-        return [];
+      if (!item) return [];
+      var attrs =
+        item.variantAttributes && typeof item.variantAttributes === 'object'
+          ? item.variantAttributes
+          : null;
+      if (!attrs || !Object.keys(attrs).length) {
+        var prod = this.findMatchedMasterProdukForItem(item);
+        if (prod) {
+          var tpls = Array.isArray(prod.templateSisi) ? prod.templateSisi : [];
+          var matchedTpl = null;
+          var mid = String(item.shopeeModelId || '').trim();
+          var tid = String(item.templateSisiId || '').trim();
+          for (var t = 0; t < tpls.length; t++) {
+            var tpl = tpls[t];
+            if (!tpl) continue;
+            if (mid && Array.isArray(tpl.shopeeModelIds) && tpl.shopeeModelIds.indexOf(mid) !== -1) {
+              matchedTpl = tpl;
+              break;
+            }
+            if (tid && tpl.id === tid) {
+              matchedTpl = tpl;
+              break;
+            }
+          }
+          if (matchedTpl && matchedTpl.variantAttributes && Object.keys(matchedTpl.variantAttributes).length) {
+            attrs = matchedTpl.variantAttributes;
+          } else if (
+            Array.isArray(prod.variantGroups) &&
+            prod.variantGroups.length &&
+            Array.isArray(item.tierValues) &&
+            item.tierValues.length
+          ) {
+            attrs = {};
+            for (var g = 0; g < prod.variantGroups.length && g < item.tierValues.length; g++) {
+              var gName = String((prod.variantGroups[g] && prod.variantGroups[g].name) || '').trim();
+              var tVal = String(item.tierValues[g] || '').trim();
+              if (gName && tVal) attrs[gName] = tVal;
+            }
+          }
+        }
       }
+      if (!attrs) return [];
       var out = [];
-      var keys = Object.keys(item.variantAttributes);
+      var keys = Object.keys(attrs);
       for (var i = 0; i < keys.length; i++) {
         var k = String(keys[i] || '').trim();
-        var v = String(item.variantAttributes[keys[i]] || '').trim();
+        var v = String(attrs[keys[i]] || '').trim();
         if (k && v) {
           out.push({ key: k, value: v });
         }

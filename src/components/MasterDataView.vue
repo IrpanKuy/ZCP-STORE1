@@ -5,7 +5,7 @@
       <div class="kpi-top">
         <div>
           <div class="kpi-label">Total Produk</div>
-          <div class="kpi-value">{{ produkList.length }}</div>
+          <div class="kpi-value">{{ produkTotalCount }}</div>
         </div>
         <div class="kpi-icon-box">
           <span class="material-symbols-rounded">checkroom</span>
@@ -13,7 +13,7 @@
       </div>
       <div class="kpi-divider"></div>
       <div class="kpi-footer">
-        <span class="kpi-highlight">{{ kategoriProdukList.length }} kategori</span> produk terdaftar
+        <span class="kpi-highlight">{{ kategoriTotalCount }} kategori</span> produk terdaftar
       </div>
     </div>
 
@@ -29,7 +29,11 @@
       </div>
       <div class="kpi-divider"></div>
       <div class="kpi-footer">
-        Template sisi siap dipilih pada pesanan
+        {{
+          produkTotalCount > produkList.length
+            ? 'Varian pada ' + produkList.length + ' produk halaman ini'
+            : 'Template sisi siap dipilih pada pesanan'
+        }}
       </div>
     </div>
 
@@ -37,7 +41,7 @@
       <div class="kpi-top">
         <div>
           <div class="kpi-label">Total Expedisi</div>
-          <div class="kpi-value">{{ expedisiList.length }}</div>
+          <div class="kpi-value">{{ expedisiTotalCount }}</div>
         </div>
         <div class="kpi-icon-box">
           <span class="material-symbols-rounded">local_shipping</span>
@@ -53,7 +57,7 @@
       <div class="kpi-top">
         <div>
           <div class="kpi-label">Asal Pesanan</div>
-          <div class="kpi-value">{{ asalPesananList.length }}</div>
+          <div class="kpi-value">{{ asalPesananTotalCount }}</div>
         </div>
         <div class="kpi-icon-box">
           <span class="material-symbols-rounded">storefront</span>
@@ -77,7 +81,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">checkroom</span>
       <span>Master Produk</span>
-      <span class="tab-count">{{ produkList.length }}</span>
+      <span class="tab-count">{{ produkTotalCount }}</span>
     </button>
 
     <button
@@ -90,7 +94,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">category</span>
       <span>Master Kategori Produk</span>
-      <span class="tab-count">{{ kategoriProdukList.length }}</span>
+      <span class="tab-count">{{ kategoriTotalCount }}</span>
     </button>
 
     <button
@@ -103,7 +107,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">local_shipping</span>
       <span>Master Expedisi</span>
-      <span class="tab-count">{{ expedisiList.length }}</span>
+      <span class="tab-count">{{ expedisiTotalCount }}</span>
     </button>
 
     <button
@@ -116,7 +120,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">storefront</span>
       <span>Master Asal Pesanan</span>
-      <span class="tab-count">{{ asalPesananList.length }}</span>
+      <span class="tab-count">{{ asalPesananTotalCount }}</span>
     </button>
 
     <button
@@ -129,7 +133,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">local_mall</span>
       <span>Status Pesanan Shopee</span>
-      <span class="tab-count">{{ statusShopeeList.length }}</span>
+      <span class="tab-count">{{ statusShopeeTotalCount }}</span>
     </button>
 
     <button
@@ -142,7 +146,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">workspaces</span>
       <span>Group Sablon</span>
-      <span class="tab-count">{{ groupSablonList.length }}</span>
+      <span class="tab-count">{{ groupSablonTotalCount }}</span>
     </button>
 
     <button
@@ -155,7 +159,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">support_agent</span>
       <span>Master Helper</span>
-      <span class="tab-count">{{ helperList.length }}</span>
+      <span class="tab-count">{{ helperTotalCount }}</span>
     </button>
 
     <button
@@ -168,7 +172,7 @@
     >
       <span class="material-symbols-rounded" style="font-size: 19px;">assignment</span>
       <span>Master Tugas Helper</span>
-      <span class="tab-count">{{ tugasHelperList.length }}</span>
+      <span class="tab-count">{{ tugasHelperTotalCount }}</span>
     </button>
   </div>
 
@@ -178,6 +182,9 @@
     :kategori-produk-list="kategoriProdukList"
     :pesanan-list="pesananList"
     :loading="loadingProduk"
+    :searching="searchingProduk"
+    :page-info="produkPageInfo"
+    :total-produk-count="produkTotalCount"
     :default-page-size="defaultPageSize"
     :user-role="userRole"
     @notify="$emit('notify', $event)"
@@ -185,6 +192,10 @@
     @changed="$emit('refresh-produk')"
     @open-create-produk="$emit('open-create-produk')"
     @open-edit-produk="$emit('open-edit-produk', $event)"
+    @query-produk="$emit('query-produk', $event)"
+    @next-page="$emit('next-produk-page')"
+    @prev-page="$emit('prev-produk-page')"
+    @change-page-size="$emit('change-produk-page-size', $event)"
   ></master-produk-panel>
 
   <master-kategori-produk-panel
@@ -339,6 +350,19 @@ export default {
       }
     },
     loadingProduk: { type: Boolean, default: false },
+    searchingProduk: { type: Boolean, default: false },
+    masterCounts: {
+      type: Object,
+      default: function () {
+        return {};
+      }
+    },
+    produkPageInfo: {
+      type: Object,
+      default: function () {
+        return null;
+      }
+    },
     loadingKategoriProduk: { type: Boolean, default: false },
     loadingExpedisi: { type: Boolean, default: false },
     loadingAsalPesanan: { type: Boolean, default: false },
@@ -367,21 +391,85 @@ export default {
     'refresh-helper',
     'refresh-tugas-helper',
     'open-create-produk',
-    'open-edit-produk'
+    'open-edit-produk',
+    'query-produk',
+    'next-produk-page',
+    'prev-produk-page',
+    'change-produk-page-size',
+    'need-pesanan-for-group'
   ],
   data: function () {
     return {
       activeTab: 'produk'
     };
   },
+  watch: {
+    activeTab: function (val) {
+      if (val === 'group-sablon') {
+        this.$emit('need-pesanan-for-group');
+      }
+    }
+  },
   computed: {
+    produkTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.produkCount === 'number') {
+        return this.masterCounts.produkCount;
+      }
+      if (this.produkPageInfo && typeof this.produkPageInfo.totalCount === 'number') {
+        return this.produkPageInfo.totalCount;
+      }
+      return this.produkList.length;
+    },
+    kategoriTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.kategoriCount === 'number') {
+        return this.masterCounts.kategoriCount;
+      }
+      return this.kategoriProdukList.length;
+    },
+    expedisiTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.expedisiCount === 'number') {
+        return this.masterCounts.expedisiCount;
+      }
+      return this.expedisiList.length;
+    },
+    asalPesananTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.asalPesananCount === 'number') {
+        return this.masterCounts.asalPesananCount;
+      }
+      return this.asalPesananList.length;
+    },
+    statusShopeeTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.statusShopeeCount === 'number') {
+        return this.masterCounts.statusShopeeCount;
+      }
+      return this.statusShopeeList.length;
+    },
+    groupSablonTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.groupSablonCount === 'number') {
+        return this.masterCounts.groupSablonCount;
+      }
+      return this.groupSablonList.length;
+    },
+    helperTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.helperCount === 'number') {
+        return this.masterCounts.helperCount;
+      }
+      return this.helperList.length;
+    },
+    tugasHelperTotalCount: function () {
+      if (this.masterCounts && typeof this.masterCounts.tugasHelperCount === 'number') {
+        return this.masterCounts.tugasHelperCount;
+      }
+      return this.tugasHelperList.length;
+    },
     totalTemplateCount: function () {
       return this.produkList.reduce(function (sum, item) {
         var tpls =
           ZcpMasterService && ZcpMasterService.normalizeTemplateSisiList
             ? ZcpMasterService.normalizeTemplateSisiList(
                 item.templateSisi,
-                item.namaSisi
+                item.namaSisi,
+                item.denganSisi
               )
             : Array.isArray(item.templateSisi)
             ? item.templateSisi

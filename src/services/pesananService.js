@@ -4,6 +4,10 @@
 import { ZcpFirebase, firebase } from '../firebase-config.js';
 import { ZcpActivityLogService } from './activityLogService.js';
 import { ZcpMasterService } from './masterService.js';
+import {
+  resolveOrderItemSidesFromMaster,
+  isShopeeOrderShippedOrClosed
+} from './shopeeMatchingUtils.js';
 
 var PESANAN_COLLECTION = 'pesanan';
 var latestPesananMap = {};
@@ -360,13 +364,19 @@ function getItemSideProgressKey(order, item, itemIdx, sideName) {
   return prefix + ' — ' + side;
 }
 
-function getOrderSideTargets(order) {
-  var items = getOrderProdukItems(order);
+function getOrderSideTargets(order, produkList) {
+  var items = Array.isArray(order) ? order : getOrderProdukItems(order);
+  var useMaster = Array.isArray(produkList) && produkList.length > 0;
   var counts = countProductNameOccurrences(items);
   var targets = [];
   items.forEach(function (item, idx) {
     var prefix = items.length > 1 ? getItemDisplayPrefix(items, item, idx, counts) : '';
-    (item.namaSisi || []).forEach(function (sideName) {
+    var sides = useMaster
+      ? resolveOrderItemSidesFromMaster(item, produkList)
+      : Array.isArray(item && item.namaSisi)
+        ? item.namaSisi
+        : [];
+    sides.forEach(function (sideName) {
       var key = items.length <= 1 ? sideName : prefix + ' — ' + sideName;
       targets.push({
         itemId: item.itemId || 'item_' + (idx + 1),
@@ -393,24 +403,36 @@ function getOrderTotalQty(order) {
   return Math.max(0, Number(order && order.jumlahProduk) || 0);
 }
 
-function getOrderTotalSisi(order) {
+function getOrderTotalSisi(order, produkList) {
   var items = getOrderProdukItems(order);
+  var useMaster = Array.isArray(produkList) && produkList.length > 0;
   if (items.length > 0) {
     return items.reduce(function (sum, it) {
-      return sum + (Number(it.jumlahProduk) || 0) * (Array.isArray(it.namaSisi) ? it.namaSisi.length : 0);
+      var sides = useMaster
+        ? resolveOrderItemSidesFromMaster(it, produkList)
+        : Array.isArray(it.namaSisi)
+          ? it.namaSisi
+          : [];
+      return sum + (Number(it.jumlahProduk) || 0) * sides.length;
     }, 0);
   }
   var sidesCount = Array.isArray(order && order.namaSisi) ? order.namaSisi.length : 0;
   return (Number(order && order.jumlahProduk) || 0) * sidesCount;
 }
 
-function getKontribusiEntrySisi(order, entry) {
+function getKontribusiEntrySisi(order, entry, produkList) {
   if (!entry) return 0;
   var items = getOrderProdukItems(order);
+  var useMaster = Array.isArray(produkList) && produkList.length > 0;
+  function getItemSideCount(it) {
+    if (!it) return 0;
+    if (useMaster) return resolveOrderItemSidesFromMaster(it, produkList).length;
+    return Array.isArray(it.namaSisi) ? it.namaSisi.length : 0;
+  }
   if (items.length <= 1) {
     var singleSides =
-      items.length === 1 && Array.isArray(items[0].namaSisi)
-        ? items[0].namaSisi.length
+      items.length === 1
+        ? getItemSideCount(items[0])
         : Array.isArray(order && order.namaSisi)
           ? order.namaSisi.length
           : 0;
@@ -424,7 +446,7 @@ function getKontribusiEntrySisi(order, entry) {
       items.forEach(function (it, idx) {
         var k = it.itemId || 'item_' + (idx + 1);
         var q = Math.max(0, parseInt(entry.itemQtys[k], 10) || 0);
-        totalFromMap += q * (Array.isArray(it.namaSisi) ? it.namaSisi.length : 0);
+        totalFromMap += q * getItemSideCount(it);
       });
       return totalFromMap;
     }
@@ -435,7 +457,7 @@ function getKontribusiEntrySisi(order, entry) {
   }
 
   var totalQty = Math.max(1, getOrderTotalQty(order));
-  var totalSisi = getOrderTotalSisi(order);
+  var totalSisi = getOrderTotalSisi(order, produkList);
   return Math.round((Math.max(0, parseInt(entry.qty, 10) || 0) * totalSisi) / totalQty);
 }
 
@@ -948,7 +970,26 @@ async function execServerQuery(q) {
   }
 }
 
-async function runServerQueryWithOrderFallback(db, whereClauses, orderDir, fetchLimit, fallbackCap) {
+function slicePesananEntriesAfterCursor(entries, startAfterDoc) {
+  if (!startAfterDoc || !Array.isArray(entries)) return entries || [];
+  var cursorId = String(startAfterDoc.id || '').trim();
+  if (!cursorId) return entries;
+  for (var i = 0; i < entries.length; i++) {
+    if (entries[i] && entries[i].doc && String(entries[i].doc.id || '') === cursorId) {
+      return entries.slice(i + 1);
+    }
+  }
+  return entries;
+}
+
+async function runServerQueryWithOrderFallback(
+  db,
+  whereClauses,
+  orderDir,
+  fetchLimit,
+  startAfterDoc,
+  fallbackCap
+) {
   function applyWheres(baseQ) {
     var q = baseQ;
     for (var i = 0; i < whereClauses.length; i++) {
@@ -958,14 +999,19 @@ async function runServerQueryWithOrderFallback(db, whereClauses, orderDir, fetch
   }
 
   try {
-    var orderedQ = applyWheres(db.collection(PESANAN_COLLECTION))
-      .orderBy('createdAt', orderDir)
-      .limit(fetchLimit);
+    var orderedQ = applyWheres(db.collection(PESANAN_COLLECTION)).orderBy('createdAt', orderDir);
+    if (startAfterDoc) {
+      orderedQ = orderedQ.startAfter(startAfterDoc);
+    }
+    orderedQ = orderedQ.limit(fetchLimit);
     var snap = await execServerQuery(orderedQ);
-    var docs = (snap && snap.docs ? snap.docs : []).map(mapPesananDoc);
+    var rawDocs = snap && snap.docs ? snap.docs : [];
+    var entries = rawDocs.map(function (doc) {
+      return { doc: doc, data: mapPesananDoc(doc) };
+    });
     return {
-      docs: docs,
-      rawCount: docs.length,
+      entries: entries,
+      rawCount: rawDocs.length,
       usedOrderByFallback: false
     };
   } catch (err) {
@@ -975,20 +1021,35 @@ async function runServerQueryWithOrderFallback(db, whereClauses, orderDir, fetch
     }
     var fallbackQ = applyWheres(db.collection(PESANAN_COLLECTION)).limit(fallbackCap);
     var fallbackSnap = await execServerQuery(fallbackQ);
-    var fallbackDocs = (fallbackSnap && fallbackSnap.docs ? fallbackSnap.docs : []).map(
-      mapPesananDoc
-    );
-    var sorted = sortOrdersByCreatedAt(
-      fallbackDocs,
-      orderDir === 'desc' ? 'newest' : 'oldest'
-    );
+    var fallbackRaw = fallbackSnap && fallbackSnap.docs ? fallbackSnap.docs : [];
+    var fallbackEntries = fallbackRaw.map(function (doc) {
+      return { doc: doc, data: mapPesananDoc(doc) };
+    });
+    var dir = orderDir === 'desc' ? 'newest' : 'oldest';
+    fallbackEntries.sort(function (a, b) {
+      var diff =
+        getTimestampMs(a.data && a.data.createdAt) -
+        getTimestampMs(b.data && b.data.createdAt);
+      if (diff !== 0) return dir === 'oldest' ? diff : -diff;
+      var idA = String((a.data && a.data.id) || '');
+      var idB = String((b.data && b.data.id) || '');
+      return idA < idB ? -1 : idA > idB ? 1 : 0;
+    });
+    var sliced = slicePesananEntriesAfterCursor(fallbackEntries, startAfterDoc);
     return {
-      docs: sorted,
-      rawCount: fallbackDocs.length,
+      entries: sliced,
+      rawCount: fallbackRaw.length,
       usedOrderByFallback: true
     };
   }
 }
+
+export {
+  resolveOrderItemSidesFromMaster,
+  isShopeeOrderShippedOrClosed,
+  getOrderSideTargets,
+  getOrderTotalSisi
+};
 
 export const ZcpPesananService = {
   formatDate: formatDate,
@@ -1002,6 +1063,8 @@ export const ZcpPesananService = {
   normalizeKontribusiList: normalizeKontribusiList,
   getOrderProdukItems: getOrderProdukItems,
   buildOrderSearchIndexFields: buildOrderSearchIndexFields,
+  resolveOrderItemSidesFromMaster: resolveOrderItemSidesFromMaster,
+  isShopeeOrderShippedOrClosed: isShopeeOrderShippedOrClosed,
   getItemSideProgressKey: getItemSideProgressKey,
   getOrderSideTargets: getOrderSideTargets,
   getOrderTotalQty: getOrderTotalQty,
@@ -1017,7 +1080,8 @@ export const ZcpPesananService = {
     var db = getDbOrThrow();
     var fIn = filters && typeof filters === 'object' ? filters : {};
     var opts = options && typeof options === 'object' ? options : {};
-    var limitCount = Math.max(1, parseInt(opts.limitCount, 10) || 10);
+    var pageSize = Math.max(1, parseInt(opts.pageSize || opts.limitCount, 10) || 10);
+    var startAfterDoc = opts.startAfterDoc || null;
 
     var rawSearch = String(fIn.search || '').trim();
     var searchLower = rawSearch.toLowerCase();
@@ -1092,72 +1156,70 @@ export const ZcpPesananService = {
         (!showCompleted && statusFilter === 'done')
     );
 
+    // STRICT cursor pagination: standard & equality queries read AT MOST pageSize + 1 docs!
     var primaryFetchLimit = needsPostFilter
-      ? Math.max(limitCount * 5, 150)
-      : limitCount + 1;
-    var fallbackCap = Math.max(limitCount * 5, 250);
+      ? Math.min(Math.max(pageSize * 4, 40), 80)
+      : pageSize + 1;
+    var fallbackCap = Math.min(Math.max(pageSize * 5, 50), 100);
 
     var primaryRes = await runServerQueryWithOrderFallback(
       db,
       primaryClauses,
       orderDir,
       primaryFetchLimit,
+      startAfterDoc,
       fallbackCap
     );
 
-    var matchedPrimary = primaryRes.docs.filter(function (ord) {
-      return matchesOrderFilters(ord, normFilters);
+    var matchedPrimary = primaryRes.entries.filter(function (entry) {
+      return matchesOrderFilters(entry.data, normFilters);
     });
 
     var totalServerDocsFetched = primaryRes.rawCount;
     var finalMatched = matchedPrimary;
-    var usedLegacyMerge = false;
+    var usedLegacyFallback = false;
     var queryMode = primaryRes.usedOrderByFallback
       ? 'server_fallback_no_orderby'
       : arrayContainsClause
-        ? 'server_indexed'
-        : 'server_equality';
+        ? 'server_indexed_cursor'
+        : 'server_equality_cursor';
 
-    // Legacy compatibility: older Firestore docs may lack searchTokens / produkNames / kategoriNames
-    if (arrayContainsClause && matchedPrimary.length < limitCount + 1) {
-      var legacyCap = Math.max(limitCount * 5, 300);
+    // Bounded legacy fallback ONLY when page 1 array-contains search/produk/kategori returns 0 docs
+    if (arrayContainsClause && !startAfterDoc && matchedPrimary.length === 0) {
+      var legacyCap = Math.min(Math.max(pageSize * 4, 40), 80);
       var secondaryRes = await runServerQueryWithOrderFallback(
         db,
         equalityClauses,
         orderDir,
         legacyCap,
+        null,
         legacyCap
       );
       totalServerDocsFetched += secondaryRes.rawCount;
-      usedLegacyMerge = true;
+      usedLegacyFallback = true;
 
-      var seenIds = {};
-      var merged = [];
-      matchedPrimary.forEach(function (ord) {
-        if (ord && ord.id && !seenIds[ord.id]) {
-          seenIds[ord.id] = true;
-          merged.push(ord);
-        }
+      finalMatched = secondaryRes.entries.filter(function (entry) {
+        return matchesOrderFilters(entry.data, normFilters);
       });
-      secondaryRes.docs.forEach(function (ord) {
-        if (ord && ord.id && !seenIds[ord.id] && matchesOrderFilters(ord, normFilters)) {
-          seenIds[ord.id] = true;
-          merged.push(ord);
-        }
-      });
-
-      finalMatched = sortOrdersByCreatedAt(merged, sortOrder);
       queryMode = primaryRes.usedOrderByFallback || secondaryRes.usedOrderByFallback
-        ? 'server_legacy_merge_no_orderby'
-        : 'server_indexed_legacy_merge';
+        ? 'server_legacy_bounded_no_orderby'
+        : 'server_indexed_legacy_bounded';
     }
 
     var hasMore =
-      finalMatched.length > limitCount ||
-      (!usedLegacyMerge &&
+      finalMatched.length > pageSize ||
+      (needsPostFilter &&
+        !usedLegacyFallback &&
+        !primaryRes.usedOrderByFallback &&
         primaryRes.rawCount >= primaryFetchLimit &&
-        finalMatched.length >= limitCount);
-    var items = finalMatched.slice(0, limitCount);
+        finalMatched.length >= pageSize);
+
+    var pageEntries = finalMatched.slice(0, pageSize);
+    var items = pageEntries.map(function (entry) {
+      return entry.data;
+    });
+    var firstDoc = pageEntries.length ? pageEntries[0].doc : null;
+    var lastDoc = pageEntries.length ? pageEntries[pageEntries.length - 1].doc : null;
 
     var nextCache = {};
     items.forEach(function (ord) {
@@ -1170,6 +1232,8 @@ export const ZcpPesananService = {
     return {
       items: items,
       hasMore: hasMore,
+      lastDoc: lastDoc,
+      firstDoc: firstDoc,
       totalFetched: totalServerDocsFetched,
       serverQueried: true,
       queryMode: queryMode
@@ -1602,6 +1666,11 @@ export const ZcpPesananService = {
       (ZcpActivityLogService && ZcpActivityLogService.getCurrentActor()) || {};
 
     if (done) {
+      if (isShopeeOrderShippedOrClosed(orderMeta)) {
+        throw new Error(
+          'Pesanan tidak dapat ditandai selesai di Operasional karena status Shopee sudah dikirim/selesai/dibatalkan.'
+        );
+      }
       var targetQty = Number(orderMeta && orderMeta.jumlahProduk) || 0;
       var totalKontribusi = Number(orderMeta && orderMeta.kontribusiTotal) || 0;
       if (totalKontribusi !== targetQty) {
@@ -1740,6 +1809,17 @@ export const ZcpPesananService = {
           'Bulk ubah status pesanan Shopee menjadi ' + (namaStatusShopee || '(Kosong)')
       });
     }
+  },
+
+  findTrackedPendingShopeeOrders: async function (limitCount) {
+    var db = getDbOrThrow();
+    var cap = Math.max(1, parseInt(limitCount, 10) || 300);
+    var snap = await db
+      .collection(PESANAN_COLLECTION)
+      .where('shopeeOrderStatus', 'in', ['READY_TO_SHIP', 'PROCESSED'])
+      .limit(cap)
+      .get();
+    return (snap && snap.docs ? snap.docs : []).map(mapPesananDoc);
   },
 
   findPesananByShopeeSns: async function (orderSns) {

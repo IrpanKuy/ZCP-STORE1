@@ -29,8 +29,8 @@
         <div class="form-hint">
           {{
             isEditMode
-              ? 'Kelola informasi produk, galeri foto, variasi ala Shopee Seller Centre, HPP, dan template sisi sablon.'
-              : 'Lengkapi informasi produk, foto galeri, variasi (hingga 2 tingkat), dan pengaturan sisi sablon.'
+              ? 'Kelola informasi produk, galeri foto, struktur Nama Variant & Child Variant, HPP, dan sisi sablon.'
+              : 'Lengkapi informasi produk, foto galeri, Nama Variant & Child Variant, serta sisi sablon per grup.'
           }}
         </div>
       </div>
@@ -39,12 +39,16 @@
     <div class="sablon-form-topbar-actions">
       <span
         class="status-badge"
-        :class="denganSisi ? 'done' : 'neutral'"
+        :class="activeSisiGroup ? 'done' : 'neutral'"
       >
-        {{ denganSisi ? 'Dengan Sisi Sablon' : 'Tanpa Sisi' }}
+        {{
+          activeSisiGroup
+            ? 'Sisi Aktif: ' + ((activeSisiGroup.name || '').trim() || 'Varian')
+            : 'Tanpa Sisi'
+        }}
       </span>
       <span class="badge-count">
-        {{ templateRows.length }} varian
+        {{ templateRows.length }} kombinasi
       </span>
     </div>
   </div>
@@ -71,7 +75,7 @@
 
   <form @submit.prevent="saveProduk" class="produk-form-stack">
     <!-- =====================================================
-         CARD 1: INFORMASI PRODUK
+         CARD 1: INFORMASI PRODUK (TANPA TOGGLE SISI PRODUK)
          ===================================================== -->
     <section class="card produk-form-card">
       <div class="produk-form-card-head">
@@ -81,7 +85,7 @@
           </span>
           <div>
             <h3>Informasi Produk</h3>
-            <p>Foto galeri produk, nama, kategori, HPP default, dan mode sisi sablon.</p>
+            <p>Foto galeri produk, nama produk, kategori, dan HPP default per pcs.</p>
           </div>
         </div>
       </div>
@@ -207,7 +211,7 @@
         </div>
 
         <div class="form-row-2">
-          <div class="form-group">
+          <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" for="mpf-hpp-default">
               HPP / Modal Default per pcs (Rp)
             </label>
@@ -225,42 +229,15 @@
               />
             </div>
             <div class="form-hint">
-              Digunakan otomatis untuk hitung profit Shopee jika varian tidak punya HPP khusus.
+              Digunakan otomatis untuk hitung profit Shopee jika kombinasi varian tidak punya HPP khusus.
             </div>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Pengaturan Sisi Sablon</label>
-            <label class="toggle-switch-box" :class="{ 'is-on': denganSisi }">
-              <input
-                v-model="denganSisi"
-                type="checkbox"
-                :disabled="saving"
-                style="display: none;"
-              />
-              <span class="toggle-switch-track" aria-hidden="true">
-                <span class="toggle-switch-thumb"></span>
-              </span>
-              <div style="flex: 1;">
-                <div style="font-size: 13.5px; font-weight: 700;">
-                  Dengan Sisi Sablon ({{ denganSisi ? 'ON' : 'OFF' }})
-                </div>
-                <div class="form-hint">
-                  {{
-                    denganSisi
-                      ? 'Aktif: setiap varian dapat mengatur toggle sisi & daftar template sisi sablon.'
-                      : 'Nonaktif: input sisi disembunyikan dan seluruh varian disimpan bersih tanpa sisi.'
-                  }}
-                </div>
-              </div>
-            </label>
           </div>
         </div>
       </div>
     </section>
 
     <!-- =====================================================
-         CARD 2: INFORMASI VARIASI (SHOPEE SELLER CENTRE STYLE)
+         CARD 2: INFORMASI VARIASI (NAMA VARIANT + CHILD VARIANTS + PER-GROUP DENGAN SISI)
          ===================================================== -->
     <section class="card produk-form-card">
       <div class="produk-form-card-head">
@@ -269,101 +246,171 @@
             <span class="material-symbols-rounded" style="font-size: 19px;">tune</span>
           </span>
           <div>
-            <h3>Informasi Variasi</h3>
+            <h3>Variasi Produk &amp; Pengaturan Sisi Sablon</h3>
             <p>
-              Atur hingga 2 tingkat variasi (mis. Warna &amp; Ukuran) ala Shopee Seller Centre, atau kelola daftar varian manual.
+              Buat <strong>Nama Variant</strong> (mis. <em>AREA CETAK</em>, <em>Ukuran</em>, <em>Warna</em>) beserta <strong>Child Variants</strong>. Aktifkan <strong>Dengan Sisi</strong> pada <strong>maksimal 1 Nama Variant</strong> saja.
             </p>
           </div>
         </div>
 
         <div class="action-group" style="flex-wrap: wrap;">
-          <button
-            v-if="variantGroups.length === 0"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :disabled="saving"
-            @click="enableVariations"
-          >
-            <span class="material-symbols-rounded" style="font-size: 17px;">add_circle</span>
-            <span>Aktifkan Variasi (Warna / Ukuran)</span>
-          </button>
-          <span v-else class="badge-count">
-            {{ variantGroups.length }} / 2 Variasi Aktif
+          <span class="badge-count">
+            {{ variantGroups.length }} Nama Variant
           </span>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="saving"
+            @click="addVariantGroup"
+          >
+            <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
+            <span>Tambah Nama Variant</span>
+          </button>
         </div>
       </div>
 
       <div class="produk-form-card-body">
-        <!-- Builder Variasi 1 & Variasi 2 ala Shopee -->
+        <!-- Daftar Nama Variant (Flexible Group Builder) -->
         <div v-if="variantGroups.length > 0" class="shopee-var-builder">
           <div
             v-for="(group, gIdx) in variantGroups"
             :key="group.localId"
-            class="shopee-var-group-card"
+            class="vg-card shopee-var-group-card"
+            :class="{ 'is-sisi-active': group.denganSisi }"
           >
-            <div class="shopee-var-group-head">
+            <div class="vg-card-header shopee-var-group-head">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span class="shopee-var-tier-pill">Variasi {{ gIdx + 1 }}</span>
-                <span v-if="gIdx === 0" class="form-hint">
-                  Klik kotak foto di kiri tiap pilihan untuk menambah foto varian (seperti Shopee).
+                <span class="shopee-var-tier-pill">Nama Variant {{ gIdx + 1 }}</span>
+                <span v-if="group.denganSisi" class="vg-sisi-badge">
+                  <span class="material-symbols-rounded" style="font-size: 14px;">layers</span>
+                  <span>Sisi Sablon Aktif</span>
+                </span>
+                <span v-else class="form-hint" style="font-size: 12px;">
+                  Tanpa sisi sablon
                 </span>
               </div>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                style="color: var(--accent-danger);"
-                :disabled="saving"
-                title="Hapus variasi ini"
-                @click="removeVariantGroup(gIdx)"
-              >
-                <span class="material-symbols-rounded" style="font-size: 17px;">close</span>
-                <span>Hapus</span>
-              </button>
+
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <!-- Per-Group Dengan Sisi ON/OFF Toggle (Exclusive Max 1 Group ON) -->
+                <label
+                  class="vg-sisi-toggle toggle-switch-inline"
+                  :class="{ 'is-on': group.denganSisi }"
+                  title="Hanya 1 Nama Variant yang boleh mengaktifkan Dengan Sisi"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="group.denganSisi"
+                    :disabled="saving"
+                    style="display: none;"
+                    @change="onToggleGroupDenganSisi(gIdx, $event.target.checked)"
+                  />
+                  <span class="toggle-switch-track" aria-hidden="true">
+                    <span class="toggle-switch-thumb"></span>
+                  </span>
+                  <span class="toggle-switch-label">
+                    Dengan Sisi: {{ group.denganSisi ? 'ON' : 'OFF' }}
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  style="color: var(--accent-danger);"
+                  :disabled="saving"
+                  title="Hapus Nama Variant ini"
+                  @click="removeVariantGroup(gIdx)"
+                >
+                  <span class="material-symbols-rounded" style="font-size: 17px;">delete</span>
+                  <span>Hapus Grup</span>
+                </button>
+              </div>
             </div>
 
+            <!-- Input Nama Variant -->
             <div class="shopee-var-row">
               <label class="shopee-var-label">
-                Nama Variasi <span class="required">*</span>
+                Nama Variant <span class="required">*</span>
               </label>
               <div class="shopee-var-field">
                 <input
                   v-model="group.name"
                   type="text"
                   class="form-control"
-                  style="max-width: 320px;"
-                  :placeholder="gIdx === 0 ? 'Contoh: Warna / Tipe' : 'Contoh: Ukuran / Size'"
+                  style="max-width: 360px;"
+                  :placeholder="gIdx === 0 ? 'Contoh: AREA CETAK, Warna, Tipe' : 'Contoh: Ukuran, Size, Bahan'"
                   :disabled="saving"
                   @input="syncMatrixFromGroups"
                 />
+                <div class="form-hint" style="margin-top: 4px;">
+                  {{
+                    group.denganSisi
+                      ? 'Daftar sisi sablon diatur langsung pada setiap Child Variant di bawah dan otomatis diwariskan ke semua kombinasi.'
+                      : 'Aktifkan toggle "Dengan Sisi" di kanan atas jika pilihan pada grup ini menentukan sisi sablon.'
+                  }}
+                </div>
               </div>
             </div>
 
+            <!-- Bulk Helper Sisi Sablon (khusus grup yang Dengan Sisi = ON) -->
+            <div
+              v-if="group.denganSisi && group.options.length > 0"
+              class="vg-bulk-sisi-bar"
+            >
+              <div style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap;">
+                <span class="material-symbols-rounded" style="font-size: 16px; color: var(--accent-info);">auto_awesome</span>
+                <span>Isi Sisi Massal:</span>
+              </div>
+              <input
+                v-model="group.bulkSisiText"
+                type="text"
+                class="form-control"
+                style="flex: 1; min-width: 200px; font-size: 12.5px; min-height: 34px; padding: 5px 10px;"
+                placeholder="Pisahkan koma, mis: Logo Atas 1, Logo Atas 2, A5"
+                :disabled="saving"
+                @keydown.enter.prevent="applyBulkSidesToGroup(group)"
+              />
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                style="white-space: nowrap;"
+                :disabled="saving || !(group.bulkSisiText || '').trim()"
+                @click="applyBulkSidesToGroup(group)"
+              >
+                <span class="material-symbols-rounded" style="font-size: 16px;">done_all</span>
+                <span>Terapkan ke Semua Child</span>
+              </button>
+            </div>
+
+            <!-- Daftar Child Variants -->
             <div class="shopee-var-row">
               <label class="shopee-var-label">
-                Pilihan <span class="required">*</span>
+                Child Variants <span class="required">*</span>
+                <span class="form-hint" style="display: block; font-weight: 400; font-size: 11px; margin-top: 2px;">
+                  {{ group.options.length }} pilihan
+                </span>
               </label>
+
               <div class="shopee-var-field">
-                <div class="shopee-var-options-grid">
+                <div class="vg-children-list">
                   <div
                     v-for="(opt, oIdx) in group.options"
                     :key="opt.localId"
-                    class="shopee-var-option-wrap"
+                    class="vg-child-row"
                   >
-                    <div class="shopee-var-option-item">
-                      <!-- Photo Box for Variasi 1 -->
+                    <div class="shopee-var-option-item" style="width: 100%;">
+                      <!-- Optional Photo Thumbnail Box (tersedia pada setiap grup!) -->
                       <button
-                        v-if="gIdx === 0"
                         type="button"
-                        class="shopee-var-photo-btn"
+                        class="shopee-var-photo-btn vg-child-thumb"
                         :class="{ 'has-photo': Boolean(opt.imageUrl && opt.imageUrl.trim()), 'is-open': opt.editingPhoto }"
-                        :title="opt.imageUrl ? 'Ubah URL foto pilihan ' + (opt.label || '#' + (oIdx + 1)) : 'Tambah URL foto pilihan ini'"
+                        :title="opt.imageUrl ? 'Ubah URL foto child ' + (opt.label || '#' + (oIdx + 1)) : 'Tambah URL foto child variant ini (opsional)'"
                         :disabled="saving"
                         @click="toggleOptionPhotoEditor(opt)"
                       >
                         <img
                           v-if="opt.imageUrl && opt.imageUrl.trim()"
                           :src="opt.imageUrl.trim()"
-                          :alt="opt.label || 'Foto varian'"
+                          :alt="opt.label || 'Foto child variant'"
                           referrerpolicy="no-referrer"
                         />
                         <span v-else class="material-symbols-rounded" style="font-size: 18px;">add_photo_alternate</span>
@@ -373,7 +420,13 @@
                         v-model="opt.label"
                         type="text"
                         class="form-control shopee-var-option-input"
-                        :placeholder="gIdx === 0 ? 'Mis: Hitam, Putih' : 'Mis: M, L, XL'"
+                        :placeholder="
+                          group.denganSisi
+                            ? 'Contoh: 1 LOGO ATAS, 2 LOGO ATAS, 1 LOGO + A5'
+                            : gIdx === 0
+                              ? 'Contoh: Hitam, Putih, 1 LOGO ATAS'
+                              : 'Contoh: S, M, L, XL, XXL'
+                        "
                         :disabled="saving"
                         @input="syncMatrixFromGroups"
                         @keydown.enter.prevent="addOption(gIdx)"
@@ -383,16 +436,16 @@
                         type="button"
                         class="btn btn-ghost btn-icon shopee-var-option-del"
                         :disabled="saving || group.options.length <= 1"
-                        title="Hapus pilihan"
-                        aria-label="Hapus pilihan"
+                        title="Hapus child variant"
+                        aria-label="Hapus child variant"
                         @click="removeOption(gIdx, oIdx)"
                       >
                         <span class="material-symbols-rounded" style="font-size: 17px;">delete</span>
                       </button>
                     </div>
 
-                    <!-- Inline URL Input for Variasi 1 option photo -->
-                    <div v-if="gIdx === 0 && opt.editingPhoto" class="shopee-var-photo-popover">
+                    <!-- Inline Photo URL Popover -->
+                    <div v-if="opt.editingPhoto" class="shopee-var-photo-popover" style="margin-top: 6px;">
                       <input
                         v-model="opt.imageUrl"
                         type="url"
@@ -422,8 +475,60 @@
                         OK
                       </button>
                     </div>
-                  </div>
 
+                    <!-- Inline Daftar Sisi Sablon Chip Builder (ONLY when group.denganSisi === true) -->
+                    <div v-if="group.denganSisi" class="vg-child-sisi-box">
+                      <div class="vg-sisi-chips shopee-side-chips-wrap">
+                        <span
+                          v-for="(side, sIdx) in opt.sisiList"
+                          :key="side + '_' + sIdx"
+                          class="vg-sisi-chip shopee-side-chip"
+                        >
+                          <span>{{ side }}</span>
+                          <button
+                            type="button"
+                            class="shopee-side-chip-del"
+                            title="Hapus sisi"
+                            :disabled="saving"
+                            @click="removeOptionSideChip(opt, sIdx)"
+                          >
+                            &times;
+                          </button>
+                        </span>
+                        <span
+                          v-if="!opt.sisiList.length"
+                          class="form-hint"
+                          style="color: var(--accent-danger); font-size: 11.5px;"
+                        >
+                          Minimal 1 sisi sablon wajib diisi untuk child ini
+                        </span>
+                      </div>
+
+                      <div class="vg-sisi-add-row shopee-side-add-row">
+                        <input
+                          v-model="opt.newSideInput"
+                          type="text"
+                          class="form-control shopee-side-input"
+                          placeholder="Tambah sisi (pisah koma / Enter), mis: Logo Atas 1, A5"
+                          :disabled="saving"
+                          @keydown.enter.prevent="addOptionSideChip(opt)"
+                        />
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm shopee-side-add-btn"
+                          :disabled="saving || !(opt.newSideInput || '').trim()"
+                          title="Tambah sisi ke child variant ini"
+                          @click="addOptionSideChip(opt)"
+                        >
+                          <span class="material-symbols-rounded" style="font-size: 16px;">add</span>
+                          <span>Sisi</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top: 8px;">
                   <button
                     type="button"
                     class="shopee-var-add-opt-btn"
@@ -431,67 +536,71 @@
                     @click="addOption(gIdx)"
                   >
                     <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
-                    <span>Tambah Pilihan</span>
+                    <span>Tambah Child Variant</span>
                   </button>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Tombol Tambah Variasi 2 (Maks 2 grup, persis Shopee) -->
-          <div v-if="variantGroups.length === 1" class="shopee-var-add-second-wrap">
+          <!-- Tombol Tambah Nama Variant Berikutnya (Flexible, tidak dikunci di 2) -->
+          <div class="shopee-var-add-second-wrap">
             <button
               type="button"
               class="shopee-var-add-second-btn"
               :disabled="saving"
-              @click="addSecondVariantGroup"
+              @click="addVariantGroup"
             >
               <span class="material-symbols-rounded" style="font-size: 18px;">add</span>
-              <span>Tambah Variasi 2 (Opsional — mis. Ukuran / Size)</span>
+              <span>Tambah Nama Variant (mis. Ukuran, Warna, Bahan)</span>
             </button>
           </div>
         </div>
 
-        <!-- Header Daftar Variasi + Tombol Manual saat tanpa variasi 2-tier -->
-        <div class="shopee-matrix-header">
+        <div v-else class="shopee-matrix-empty" style="margin-bottom: 14px;">
+          <span class="material-symbols-rounded" style="font-size: 26px; opacity: 0.6;">account_tree</span>
           <div>
-            <h4 style="margin: 0; font-size: 14.5px; font-weight: 700;">
-              {{
-                activeGroups.length > 0
-                  ? 'Daftar Variasi (' + templateRows.length + ' kombinasi)'
-                  : denganSisi
-                    ? 'Daftar Varian & Template Sisi (' + templateRows.length + ')'
-                    : 'Daftar Varian Produk (' + templateRows.length + ')'
-              }}
-            </h4>
-            <div class="form-hint" style="margin-top: 2px;">
-              {{
-                activeGroups.length > 0
-                  ? 'Perubahan nama atau pilihan variasi otomatis memperbarui tabel tanpa menghapus HPP, SKU, Model ID, maupun sisi yang sudah diisi.'
-                  : denganSisi
-                    ? 'Tambahkan template sisi manual (mis. "2 Logo + A6", "4 Sisi Semua Design Sama") atau klik "Aktifkan Variasi" di atas.'
-                    : 'Mode Tanpa Sisi aktif. Daftar varian bersifat opsional untuk HPP/SKU per varian.'
-              }}
-            </div>
+            Belum ada Nama Variant. Klik <strong>+ Tambah Nama Variant</strong> untuk menambahkan grup variasi (mis. <em>AREA CETAK</em>, <em>Ukuran</em>, <em>Warna</em>).
           </div>
-
           <button
-            v-if="variantGroups.length === 0"
             type="button"
-            class="btn btn-secondary btn-sm"
+            class="btn btn-primary btn-sm"
+            style="margin-top: 8px;"
             :disabled="saving"
-            @click="addManualTemplateRow"
+            @click="addVariantGroup"
           >
             <span class="material-symbols-rounded" style="font-size: 17px;">add</span>
-            <span>Tambah Varian / Template</span>
+            <span>Tambah Nama Variant</span>
           </button>
         </div>
 
-        <!-- Bar "Terapkan ke Semua" (Bulk Apply ala Shopee!) -->
+        <!-- =====================================================
+             MATRIKS KOMBINASI VARIAN (AUTO-GENERATED CARTESIAN PRODUCT)
+             ===================================================== -->
+        <div class="shopee-matrix-header">
+          <div>
+            <h4 style="margin: 0; font-size: 14.5px; font-weight: 700;">
+              Ringkasan Kombinasi Varian ({{ templateRows.length }} kombinasi)
+            </h4>
+            <div class="form-hint" style="margin-top: 2px;">
+              <template v-if="activeGroups.length > 0 && activeSisiGroup">
+                Dibentuk otomatis dari kombinasi semua Nama Variant. Sisi sablon pada setiap baris diwariskan otomatis dari <strong>{{ activeSisiGroup.name }}</strong> tanpa perlu mengetik ulang per ukuran.
+              </template>
+              <template v-else-if="activeGroups.length > 0">
+                Dibentuk otomatis dari kombinasi semua Nama Variant. Atur HPP khusus, SKU, atau lihat harga/Model ID Shopee di bawah.
+              </template>
+              <template v-else>
+                Isi Nama Variant dan minimal 1 Child Variant di atas untuk menampilkan tabel kombinasi varian.
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bar Bulk HPP ("Terapkan HPP Massal") -->
         <div v-if="templateRows.length > 0" class="shopee-bulk-bar">
           <div class="shopee-bulk-bar-label">
             <span class="material-symbols-rounded" style="font-size: 17px; color: var(--accent-info);">auto_awesome</span>
-            <span>Terapkan Massal</span>
+            <span>Terapkan HPP Massal</span>
           </div>
 
           <div class="shopee-bulk-controls">
@@ -500,9 +609,9 @@
               v-model="bulkFilterKey"
               class="form-select shopee-bulk-select"
               :disabled="saving"
-              aria-label="Filter target varian untuk terapkan massal"
+              aria-label="Filter target kombinasi untuk terapkan HPP massal"
             >
-              <option value="__all__">Semua Varian ({{ templateRows.length }})</option>
+              <option value="__all__">Semua Kombinasi ({{ templateRows.length }})</option>
               <option
                 v-for="fOpt in bulkFilterOptions"
                 :key="fOpt.key"
@@ -520,37 +629,16 @@
                 min="0"
                 step="100"
                 class="form-control"
-                placeholder="HPP (Rp)"
+                placeholder="HPP per pcs (Rp)"
                 :disabled="saving"
               />
             </div>
-
-            <template v-if="denganSisi">
-              <select
-                v-model="bulkDenganSisi"
-                class="form-select shopee-bulk-sisi-select"
-                :disabled="saving"
-                aria-label="Atur status sisi massal"
-              >
-                <option value="">Status Sisi: Jangan ubah</option>
-                <option value="on">Sisi: ON</option>
-                <option value="off">Sisi: OFF</option>
-              </select>
-
-              <input
-                v-model="bulkSidesText"
-                type="text"
-                class="form-control shopee-bulk-sides-input"
-                placeholder="Sisi (pisah koma, mis. Depan, Belakang)"
-                :disabled="saving || bulkDenganSisi === 'off'"
-              />
-            </template>
 
             <button
               type="button"
               class="btn btn-primary btn-sm"
               :disabled="saving || !canApplyBulk"
-              @click="applyBulkToMatrix"
+              @click="applyBulkHppToMatrix"
             >
               <span class="material-symbols-rounded" style="font-size: 16px;">done_all</span>
               <span>{{ bulkFilterKey === '__all__' ? 'Terapkan ke Semua' : 'Terapkan ke Terpilih' }}</span>
@@ -558,67 +646,59 @@
           </div>
         </div>
 
-        <!-- Tabel Matrix Daftar Variasi (Shopee-style table) -->
-        <div v-if="templateRows.length > 0" class="shopee-matrix-wrap">
+        <!-- Tabel Matrix Kombinasi Varian -->
+        <div v-if="templateRows.length > 0 && activeGroups.length > 0" class="shopee-matrix-wrap">
           <table class="shopee-matrix-table">
             <thead>
               <tr>
-                <template v-if="activeGroups.length > 0">
-                  <th style="min-width: 155px;">{{ activeGroups[0].name }}</th>
-                  <th v-if="activeGroups.length > 1" style="min-width: 120px;">{{ activeGroups[1].name }}</th>
-                </template>
-                <th v-else style="min-width: 200px;">Nama Varian / Template <span class="required">*</span></th>
-
+                <th
+                  v-for="(grp, gIdx) in activeGroups"
+                  :key="grp.localId"
+                  :style="gIdx === 0 ? 'min-width: 175px;' : 'min-width: 115px;'"
+                >
+                  <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                    <span>{{ grp.name }}</span>
+                    <span v-if="grp.denganSisi" class="vg-sisi-badge" style="font-size: 10px; padding: 1px 6px;">
+                      Sisi
+                    </span>
+                  </div>
+                </th>
                 <th style="min-width: 140px;">HPP (Rp)</th>
-                <th style="min-width: 175px;">SKU / Info Shopee</th>
-                <th v-if="denganSisi" style="min-width: 112px;">Dengan Sisi</th>
-                <th v-if="denganSisi" style="min-width: 240px;">Template Sisi</th>
-                <th v-if="variantGroups.length === 0" style="width: 52px; text-align: center;">Aksi</th>
+                <th style="min-width: 185px;">SKU / Info Shopee</th>
+                <th v-if="activeSisiGroup" style="min-width: 210px;">
+                  Sisi Sablon (Otomatis)
+                </th>
               </tr>
             </thead>
             <tbody>
               <tr
-                v-for="(row, rIdx) in templateRows"
+                v-for="row in templateRows"
                 :key="row.localId"
                 :class="{ 'is-bulk-highlight': bulkFilterKey !== '__all__' && matchesBulkFilter(row) }"
               >
-                <!-- Kolom Variasi 1 & 2 (Mode Variasi Aktif) -->
-                <template v-if="activeGroups.length > 0">
-                  <td>
-                    <div class="shopee-matrix-var1-cell">
-                      <img
-                        v-if="row.imageUrl"
-                        :src="row.imageUrl"
-                        :alt="row.tierValues[0] || row.namaTemplate"
-                        class="shopee-matrix-thumb"
-                        referrerpolicy="no-referrer"
-                      />
-                      <span v-else class="shopee-matrix-thumb-placeholder">
-                        <span class="material-symbols-rounded" style="font-size: 16px;">image</span>
-                      </span>
-                      <div>
-                        <div class="shopee-matrix-var-name">{{ row.tierValues[0] || row.namaTemplate }}</div>
-                        <div v-if="activeGroups.length === 1 && row.modelSku" class="form-hint" style="font-size: 11px;">
-                          SKU: {{ row.modelSku }}
-                        </div>
+                <!-- Kolom Dinamis untuk Setiap Nama Variant -->
+                <td v-for="(grp, gIdx) in activeGroups" :key="grp.localId">
+                  <div v-if="gIdx === 0" class="shopee-matrix-var1-cell">
+                    <img
+                      v-if="row.imageUrl"
+                      :src="row.imageUrl"
+                      :alt="row.tierValues[0] || row.namaTemplate"
+                      class="shopee-matrix-thumb"
+                      referrerpolicy="no-referrer"
+                    />
+                    <span v-else class="shopee-matrix-thumb-placeholder">
+                      <span class="material-symbols-rounded" style="font-size: 16px;">image</span>
+                    </span>
+                    <div>
+                      <div class="shopee-matrix-var-name">{{ row.tierValues[0] || row.namaTemplate }}</div>
+                      <div v-if="activeGroups.length === 1 && row.modelSku" class="form-hint" style="font-size: 11px;">
+                        SKU: {{ row.modelSku }}
                       </div>
                     </div>
-                  </td>
-                  <td v-if="activeGroups.length > 1">
-                    <span class="shopee-matrix-var2-pill">{{ row.tierValues[1] || '-' }}</span>
-                  </td>
-                </template>
-
-                <!-- Kolom Nama Varian Manual (Mode Tanpa Group Variasi) -->
-                <td v-else>
-                  <input
-                    v-model="row.namaTemplate"
-                    type="text"
-                    class="form-control shopee-matrix-input"
-                    placeholder="Contoh: 2 Logo + A6, 4 Sisi Sama"
-                    :disabled="saving"
-                    required
-                  />
+                  </div>
+                  <span v-else class="shopee-matrix-var2-pill">
+                    {{ row.tierValues[gIdx] || '-' }}
+                  </span>
                 </td>
 
                 <!-- Kolom HPP (Rp) -->
@@ -679,84 +759,20 @@
                   />
                 </td>
 
-                <!-- Kolom Toggle Dengan Sisi per Varian -->
-                <td v-if="denganSisi">
-                  <label class="toggle-switch-inline" :class="{ 'is-on': row.denganSisi }">
-                    <input
-                      v-model="row.denganSisi"
-                      type="checkbox"
-                      :disabled="saving"
-                      style="display: none;"
-                    />
-                    <span class="toggle-switch-track">
-                      <span class="toggle-switch-thumb"></span>
+                <!-- Kolom Inherited Sisi Sablon (Read-only Preview dari Active Group) -->
+                <td v-if="activeSisiGroup">
+                  <div v-if="row.sisiList && row.sisiList.length" class="shopee-side-chips-wrap">
+                    <span
+                      v-for="(side, sIdx) in row.sisiList"
+                      :key="side + '_' + sIdx"
+                      class="shopee-side-chip"
+                    >
+                      <span>{{ side }}</span>
                     </span>
-                    <span class="toggle-switch-label">{{ row.denganSisi ? 'ON' : 'OFF' }}</span>
-                  </label>
-                </td>
-
-                <!-- Kolom Template Sisi (Dynamic Chips + Inline Add) -->
-                <td v-if="denganSisi">
-                  <div v-if="row.denganSisi" class="shopee-side-cell">
-                    <div class="shopee-side-chips-wrap">
-                      <span
-                        v-for="(side, sIdx) in row.sisiList"
-                        :key="side + '_' + sIdx"
-                        class="shopee-side-chip"
-                      >
-                        <span>{{ side }}</span>
-                        <button
-                          type="button"
-                          class="shopee-side-chip-del"
-                          title="Hapus sisi"
-                          :disabled="saving"
-                          @click="removeSideChip(row, sIdx)"
-                        >
-                          &times;
-                        </button>
-                      </span>
-                      <span v-if="!row.sisiList.length" class="form-hint" style="color: var(--accent-danger); font-size: 11.5px;">
-                        Minimal 1 sisi wajib diisi
-                      </span>
-                    </div>
-
-                    <div class="shopee-side-add-row">
-                      <input
-                        v-model="row.newSideInput"
-                        type="text"
-                        class="form-control shopee-side-input"
-                        placeholder="Tambah sisi (Enter), mis. Depan, Belakang"
-                        :disabled="saving"
-                        @keydown.enter.prevent="addSideChip(row)"
-                      />
-                      <button
-                        type="button"
-                        class="btn btn-secondary btn-sm shopee-side-add-btn"
-                        :disabled="saving || !(row.newSideInput || '').trim()"
-                        title="Tambah sisi ke varian ini"
-                        @click="addSideChip(row)"
-                      >
-                        <span class="material-symbols-rounded" style="font-size: 16px;">add</span>
-                      </button>
-                    </div>
                   </div>
-                  <span v-else class="form-hint" style="font-size: 12px;">
-                    Tanpa sisi sablon
+                  <span v-else class="form-hint" style="color: var(--accent-danger); font-size: 11.5px;">
+                    Isi sisi pada child "{{ getRowActiveSisiChildLabel(row) }}" di atas
                   </span>
-                </td>
-
-                <!-- Kolom Hapus (hanya di mode manual) -->
-                <td v-if="variantGroups.length === 0" style="text-align: center;">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    style="color: var(--accent-danger);"
-                    :disabled="saving || (denganSisi && templateRows.length <= 1)"
-                    title="Hapus varian"
-                    @click="removeManualTemplateRow(rIdx)"
-                  >
-                    <span class="material-symbols-rounded" style="font-size: 18px;">delete</span>
-                  </button>
                 </td>
               </tr>
             </tbody>
@@ -768,8 +784,8 @@
           <div>
             {{
               variantGroups.length > 0
-                ? 'Isi Nama Variasi dan minimal 1 Pilihan di atas untuk menampilkan Tabel Daftar Variasi.'
-                : 'Belum ada varian terdaftar. Klik "Aktifkan Variasi" atau "Tambah Varian / Template" jika diperlukan.'
+                ? 'Isi Nama Variant dan minimal 1 Child Variant di atas untuk menampilkan Ringkasan Kombinasi Varian.'
+                : 'Belum ada kombinasi varian. Produk dapat disimpan tanpa varian atau tambahkan Nama Variant di atas.'
             }}
           </div>
         </div>
@@ -846,8 +862,13 @@
         <strong>{{ namaProduk.trim() || 'Produk Baru' }}</strong>
         <span class="form-hint">
           {{ galleryImages.length }} foto &bull;
-          {{ templateRows.length }} varian &bull;
-          {{ denganSisi ? 'Dengan Sisi Sablon' : 'Tanpa Sisi' }}
+          {{ activeGroups.length }} Nama Variant &bull;
+          {{ templateRows.length }} kombinasi &bull;
+          {{
+            activeSisiGroup
+              ? 'Sisi Aktif: ' + ((activeSisiGroup.name || '').trim() || 'Varian')
+              : 'Tanpa Sisi'
+          }}
         </span>
       </div>
 
@@ -882,18 +903,61 @@
 <script>
 import { ZcpMasterService } from '../services/masterService.js';
 
+var MAX_COMBINATIONS = 500;
 var uidSeq = 1;
 function nextUid(prefix) {
   uidSeq += 1;
   return (prefix || 'id') + '_' + uidSeq;
 }
 
-function normalizeGroupOption(rawOpt) {
+function parseCommaList(text) {
+  var parts = String(text || '').split(',');
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var val = parts[i].trim();
+    if (!val) continue;
+    var low = val.toLowerCase();
+    if (!seen[low]) {
+      seen[low] = true;
+      out.push(val);
+    }
+  }
+  return out;
+}
+
+function dedupeSides(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < rawList.length; i++) {
+    var val = String(rawList[i] || '').trim();
+    if (!val) continue;
+    var low = val.toLowerCase();
+    if (!seen[low]) {
+      seen[low] = true;
+      out.push(val);
+    }
+  }
+  return out;
+}
+
+function makeChildOption(rawOpt) {
   if (rawOpt && typeof rawOpt === 'object') {
+    var img = '';
+    if (typeof rawOpt.imageUrl === 'string') {
+      img = rawOpt.imageUrl.trim();
+    } else if (rawOpt.image && typeof rawOpt.image.image_url === 'string') {
+      img = rawOpt.image.image_url.trim();
+    } else if (typeof rawOpt.image === 'string') {
+      img = rawOpt.image.trim();
+    }
     return {
       localId: nextUid('opt'),
-      label: String(rawOpt.label || rawOpt.name || rawOpt.value || '').trim(),
-      imageUrl: String(rawOpt.imageUrl || rawOpt.image || '').trim(),
+      label: String(rawOpt.label || rawOpt.option || rawOpt.name || rawOpt.value || '').trim(),
+      imageUrl: img,
+      sisiList: dedupeSides(rawOpt.sisiList),
+      newSideInput: '',
       editingPhoto: false
     };
   }
@@ -901,45 +965,50 @@ function normalizeGroupOption(rawOpt) {
     localId: nextUid('opt'),
     label: String(rawOpt || '').trim(),
     imageUrl: '',
+    sisiList: [],
+    newSideInput: '',
     editingPhoto: false
   };
 }
 
-function makeVariantGroup(name, rawOptions) {
+function makeVariantGroup(name, rawOptions, denganSisi, persistentId) {
   var opts = Array.isArray(rawOptions) && rawOptions.length
-    ? rawOptions.map(normalizeGroupOption).filter(function (o) {
+    ? rawOptions.map(makeChildOption).filter(function (o) {
         return Boolean(o.label);
       })
     : [];
   if (!opts.length) {
     opts = [
-      { localId: nextUid('opt'), label: '', imageUrl: '', editingPhoto: false }
+      {
+        localId: nextUid('opt'),
+        label: '',
+        imageUrl: '',
+        sisiList: [],
+        newSideInput: '',
+        editingPhoto: false
+      }
     ];
   }
   return {
     localId: nextUid('vg'),
+    id: String(persistentId || '').trim() || nextUid('vg'),
     name: String(name || ''),
+    denganSisi: Boolean(denganSisi),
+    bulkSisiText: '',
     options: opts
   };
 }
 
 function makeMatrixRow(namaTemplate, sideValues, persistentId, extra) {
   var ex = extra && typeof extra === 'object' ? extra : {};
-  var sides = Array.isArray(sideValues)
-    ? sideValues
-        .map(function (s) {
-          return String(s || '').trim();
-        })
-        .filter(Boolean)
-    : [];
+  var sides = dedupeSides(sideValues);
   return {
     localId: nextUid('row'),
     id: persistentId || 'tpl_' + Date.now() + '_' + uidSeq,
     comboKey: ex.comboKey || '',
     namaTemplate: String(namaTemplate || ''),
-    denganSisi: typeof ex.denganSisi === 'boolean' ? ex.denganSisi : true,
+    denganSisi: typeof ex.denganSisi === 'boolean' ? ex.denganSisi : sides.length > 0,
     sisiList: sides,
-    newSideInput: '',
     imageUrl: String(ex.imageUrl || '').trim(),
     variantAttributes:
       ex.variantAttributes && typeof ex.variantAttributes === 'object'
@@ -957,22 +1026,6 @@ function makeMatrixRow(namaTemplate, sideValues, persistentId, extra) {
     shopeeKeywordsText: Array.isArray(ex.shopeeKeywords) ? ex.shopeeKeywords.join(', ') : '',
     autoCreatedFromShopee: Boolean(ex.autoCreatedFromShopee)
   };
-}
-
-function parseCommaList(text) {
-  var parts = String(text || '').split(',');
-  var seen = {};
-  var out = [];
-  for (var i = 0; i < parts.length; i++) {
-    var val = parts[i].trim();
-    if (!val) continue;
-    var low = val.toLowerCase();
-    if (!seen[low]) {
-      seen[low] = true;
-      out.push(val);
-    }
-  }
-  return out;
 }
 
 export default {
@@ -1014,7 +1067,6 @@ export default {
       hppDefault: 0,
       galleryImages: [],
       newImageUrl: '',
-      denganSisi: true,
       variantGroups: [],
       templateRows: [],
       shopeeItemIdsText: '',
@@ -1023,8 +1075,6 @@ export default {
       shopeeSectionOpen: false,
       bulkFilterKey: '__all__',
       bulkHpp: '',
-      bulkDenganSisi: '',
-      bulkSidesText: '',
       formError: '',
       saving: false
     };
@@ -1043,6 +1093,14 @@ export default {
       }
       return null;
     },
+    activeSisiGroup: function () {
+      for (var i = 0; i < this.variantGroups.length; i++) {
+        if (this.variantGroups[i] && this.variantGroups[i].denganSisi) {
+          return this.variantGroups[i];
+        }
+      }
+      return null;
+    },
     activeGroups: function () {
       var out = [];
       for (var i = 0; i < this.variantGroups.length; i++) {
@@ -1054,7 +1112,9 @@ export default {
         if (gName && cleanOpts.length) {
           out.push({
             localId: g.localId,
+            id: g.id,
             name: gName,
+            denganSisi: Boolean(g.denganSisi),
             options: cleanOpts
           });
         }
@@ -1087,10 +1147,7 @@ export default {
       return opts;
     },
     canApplyBulk: function () {
-      var hasHpp = this.bulkHpp !== '' && this.bulkHpp !== null && this.bulkHpp !== undefined;
-      var hasSisiToggle = this.denganSisi && Boolean(this.bulkDenganSisi);
-      var hasSides = this.denganSisi && this.bulkDenganSisi !== 'off' && Boolean((this.bulkSidesText || '').trim());
-      return hasHpp || hasSisiToggle || hasSides;
+      return this.bulkHpp !== '' && this.bulkHpp !== null && this.bulkHpp !== undefined;
     }
   },
   watch: {
@@ -1111,13 +1168,25 @@ export default {
     formatRupiah: function (val) {
       return 'Rp ' + Math.round(Number(val) || 0).toLocaleString('id-ID');
     },
+    getRowActiveSisiChildLabel: function (row) {
+      if (!this.activeSisiGroup || !row) return '';
+      var gName = (this.activeSisiGroup.name || '').trim();
+      if (gName && row.variantAttributes && row.variantAttributes[gName]) {
+        return row.variantAttributes[gName];
+      }
+      var idx = this.activeGroups.findIndex(function (g) {
+        return g.denganSisi;
+      });
+      if (idx !== -1 && Array.isArray(row.tierValues) && row.tierValues[idx]) {
+        return row.tierValues[idx];
+      }
+      return row.namaTemplate || '';
+    },
     hydrateForm: function () {
       this.formError = '';
       this.newImageUrl = '';
       this.bulkFilterKey = '__all__';
       this.bulkHpp = '';
-      this.bulkDenganSisi = '';
-      this.bulkSidesText = '';
 
       if (this.mode === 'edit' && this.produk && this.produk.id) {
         var item = this.produk;
@@ -1139,7 +1208,7 @@ export default {
         this.snapshotKategoriName = item.namaKategori || '';
         this.hppDefault = Number(item.hppDefault) || 0;
 
-        // Build gallery images deduplicated, keeping imageUrl first
+        // Build deduplicated gallery images, keeping imageUrl first
         var imgs = [];
         var seenImg = {};
         var pushImg = function (u) {
@@ -1155,7 +1224,6 @@ export default {
         }
         this.galleryImages = imgs;
 
-        this.denganSisi = typeof item.denganSisi === 'boolean' ? item.denganSisi : true;
         this.shopeeItemIdsText = Array.isArray(item.shopeeItemIds)
           ? item.shopeeItemIds.join(', ')
           : '';
@@ -1166,13 +1234,6 @@ export default {
         this.shopeeSectionOpen = Boolean(
           this.shopeeItemIdsText || this.shopeeKeywordsText
         );
-
-        var normalizedGroups = Array.isArray(item.variantGroups)
-          ? item.variantGroups.slice(0, 2).map(function (vg) {
-              return makeVariantGroup(vg.name || vg.namaGroup, vg.options);
-            })
-          : [];
-        this.variantGroups = normalizedGroups;
 
         var normalizedTpls =
           ZcpMasterService && ZcpMasterService.normalizeTemplateSisiList
@@ -1185,61 +1246,167 @@ export default {
               ? item.templateSisi
               : [];
 
-        // Map option photo lookup from tier 1 group and backfill option photos from template rows if missing
-        var optPhotoMap = {};
-        if (normalizedGroups[0]) {
-          normalizedGroups[0].options.forEach(function (o) {
-            if (o.label && o.imageUrl) {
-              optPhotoMap[o.label.toLowerCase()] = o.imageUrl;
-            }
+        // Hydrate variantGroups preserving id, name, denganSisi (max 1 true), and child sisiList
+        var rawGroups = Array.isArray(item.variantGroups) ? item.variantGroups : [];
+        var hasFoundSisiGroup = false;
+        var hydratedGroups = [];
+
+        for (var gi = 0; gi < rawGroups.length; gi++) {
+          var vg = rawGroups[gi] || {};
+          var gName = String(vg.name || vg.namaGroup || '').trim();
+          var gDenganSisi = Boolean(vg.denganSisi) && !hasFoundSisiGroup;
+          if (gDenganSisi) {
+            hasFoundSisiGroup = true;
+          }
+          var builtGroup = makeVariantGroup(
+            gName,
+            vg.options,
+            gDenganSisi,
+            vg.id || 'vg_' + (gi + 1)
+          );
+          if (gName && builtGroup.options.some(function (o) { return Boolean(o.label); })) {
+            hydratedGroups.push(builtGroup);
+          }
+        }
+
+        // BACKWARD COMPATIBILITY CASE A:
+        // Legacy product with templateSisi rows (e.g. "1 LOGO ATAS", "2 LOGO + A5") but empty variantGroups
+        var legacySynthesized = false;
+        if (!hydratedGroups.length && normalizedTpls.length) {
+          legacySynthesized = true;
+          var anyLegacySides = normalizedTpls.some(function (t) {
+            return t && t.denganSisi !== false && Array.isArray(t.sisiList) && t.sisiList.length > 0;
           });
-          normalizedTpls.forEach(function (tpl) {
-            if (!tpl || !tpl.imageUrl) return;
-            var t0 =
-              (Array.isArray(tpl.tierValues) && tpl.tierValues[0]) ||
-              (tpl.variantAttributes && tpl.variantAttributes[normalizedGroups[0].name]) ||
-              '';
-            var t0Low = String(t0 || '').trim().toLowerCase();
-            if (t0Low && !optPhotoMap[t0Low]) {
-              var matchedOpt = normalizedGroups[0].options.find(function (o) {
-                return (o.label || '').trim().toLowerCase() === t0Low;
+          var legacyOptions = normalizedTpls.map(function (t) {
+            return {
+              label: t.namaTemplate,
+              imageUrl: t.imageUrl || '',
+              sisiList: t.denganSisi !== false ? dedupeSides(t.sisiList) : []
+            };
+          });
+          hydratedGroups = [
+            makeVariantGroup('Varian', legacyOptions, anyLegacySides, 'vg_1')
+          ];
+          hasFoundSisiGroup = anyLegacySides;
+        }
+
+        // BACKWARD COMPATIBILITY CASE B:
+        // Existing product has variantGroups (from older version without group.denganSisi)
+        // AND templateSisi rows contain sisiList -> auto-migrate to best matching group
+        if (
+          !legacySynthesized &&
+          hydratedGroups.length > 0 &&
+          !hasFoundSisiGroup &&
+          item.denganSisi !== false
+        ) {
+          var rowsWithSides = normalizedTpls.filter(function (t) {
+            return t && t.denganSisi !== false && Array.isArray(t.sisiList) && t.sisiList.length > 0;
+          });
+          if (rowsWithSides.length > 0) {
+            // Pick the group whose options consistently determine sisiList (highest distinct side signatures)
+            var bestIdx = 0;
+            var bestScore = -1;
+            hydratedGroups.forEach(function (grp, gIdx) {
+              var mapByOpt = {};
+              var conflicts = 0;
+              rowsWithSides.forEach(function (tpl) {
+                var val =
+                  (tpl.variantAttributes && tpl.variantAttributes[grp.name]) ||
+                  (Array.isArray(tpl.tierValues) && tpl.tierValues[gIdx]) ||
+                  '';
+                var key = String(val || '').trim().toLowerCase();
+                if (!key) return;
+                var sig = dedupeSides(tpl.sisiList).join('|').toLowerCase();
+                if (mapByOpt[key] && mapByOpt[key] !== sig) {
+                  conflicts += 1;
+                } else {
+                  mapByOpt[key] = sig;
+                }
               });
-              if (matchedOpt && !matchedOpt.imageUrl) {
-                matchedOpt.imageUrl = String(tpl.imageUrl).trim();
-                optPhotoMap[t0Low] = matchedOpt.imageUrl;
+              var distinctSigs = {};
+              Object.keys(mapByOpt).forEach(function (k) {
+                distinctSigs[mapByOpt[k]] = true;
+              });
+              var score = Object.keys(distinctSigs).length * 10 - conflicts * 5;
+              if (score > bestScore) {
+                bestScore = score;
+                bestIdx = gIdx;
+              }
+            });
+
+            var chosenGroup = hydratedGroups[bestIdx];
+            chosenGroup.denganSisi = true;
+            hasFoundSisiGroup = true;
+            chosenGroup.options.forEach(function (opt) {
+              if (opt.sisiList.length) return;
+              var optLow = (opt.label || '').trim().toLowerCase();
+              if (!optLow) return;
+              var matchTpl = rowsWithSides.find(function (tpl) {
+                var val =
+                  (tpl.variantAttributes && tpl.variantAttributes[chosenGroup.name]) ||
+                  (Array.isArray(tpl.tierValues) && tpl.tierValues[bestIdx]) ||
+                  '';
+                return String(val || '').trim().toLowerCase() === optLow;
+              });
+              if (matchTpl && Array.isArray(matchTpl.sisiList)) {
+                opt.sisiList = dedupeSides(matchTpl.sisiList);
+              }
+            });
+          }
+        }
+
+        // Backfill missing child option photos & active-group child sides from templateSisi if needed
+        hydratedGroups.forEach(function (grp, gIdx) {
+          grp.options.forEach(function (opt) {
+            var optLow = (opt.label || '').trim().toLowerCase();
+            if (!optLow) return;
+            for (var t = 0; t < normalizedTpls.length; t++) {
+              var tpl = normalizedTpls[t];
+              var val =
+                (tpl.variantAttributes && tpl.variantAttributes[grp.name]) ||
+                (Array.isArray(tpl.tierValues) && tpl.tierValues[gIdx]) ||
+                (legacySynthesized ? tpl.namaTemplate : '');
+              if (String(val || '').trim().toLowerCase() !== optLow) continue;
+              if (gIdx === 0 && !opt.imageUrl && tpl.imageUrl) {
+                opt.imageUrl = String(tpl.imageUrl).trim();
+              }
+              if (grp.denganSisi && !opt.sisiList.length && tpl.denganSisi !== false && Array.isArray(tpl.sisiList) && tpl.sisiList.length) {
+                opt.sisiList = dedupeSides(tpl.sisiList);
               }
             }
           });
-        }
+        });
 
-        var self = this;
-        this.templateRows = normalizedTpls.length
-          ? normalizedTpls.map(function (tpl) {
-              var tv = Array.isArray(tpl.tierValues) ? tpl.tierValues : [];
-              var fallbackImg =
-                tpl.imageUrl ||
-                (tv[0] && optPhotoMap[String(tv[0]).toLowerCase()]) ||
-                '';
-              return makeMatrixRow(tpl.namaTemplate, tpl.sisiList, tpl.id, {
-                denganSisi: tpl.denganSisi,
-                imageUrl: fallbackImg,
-                variantAttributes: tpl.variantAttributes,
-                tierValues: tv,
-                modelSku: tpl.modelSku,
-                price: tpl.price,
-                stock: tpl.stock,
-                hppPerPcs: tpl.hppPerPcs,
-                shopeeModelIds: tpl.shopeeModelIds,
-                shopeeKeywords: tpl.shopeeKeywords,
-                autoCreatedFromShopee: tpl.autoCreatedFromShopee
-              });
-            })
-          : this.denganSisi && !normalizedGroups.length
-            ? [makeMatrixRow('', ['Depan', 'Belakang'], '', { denganSisi: true })]
-            : [];
+        this.variantGroups = hydratedGroups;
 
-        // Bind comboKeys if variant groups exist so renaming options preserves row state
-        if (normalizedGroups.length > 0) {
+        this.templateRows = normalizedTpls.map(function (tpl) {
+          var tv = Array.isArray(tpl.tierValues) && tpl.tierValues.length
+            ? tpl.tierValues.slice()
+            : legacySynthesized
+              ? [tpl.namaTemplate]
+              : [];
+          var attrs =
+            tpl.variantAttributes && Object.keys(tpl.variantAttributes).length > 0
+              ? Object.assign({}, tpl.variantAttributes)
+              : legacySynthesized
+                ? { Varian: tpl.namaTemplate }
+                : {};
+          return makeMatrixRow(tpl.namaTemplate, tpl.sisiList, tpl.id, {
+            denganSisi: tpl.denganSisi,
+            imageUrl: tpl.imageUrl || '',
+            variantAttributes: attrs,
+            tierValues: tv,
+            modelSku: tpl.modelSku,
+            price: tpl.price,
+            stock: tpl.stock,
+            hppPerPcs: tpl.hppPerPcs,
+            shopeeModelIds: tpl.shopeeModelIds,
+            shopeeKeywords: tpl.shopeeKeywords,
+            autoCreatedFromShopee: tpl.autoCreatedFromShopee
+          });
+        });
+
+        if (this.variantGroups.length > 0) {
           this.bindComboKeysToExistingRows();
           this.syncMatrixFromGroups();
         }
@@ -1251,11 +1418,9 @@ export default {
         this.snapshotKategoriName = '';
         this.hppDefault = 0;
         this.galleryImages = [];
-        this.denganSisi = true;
-        this.variantGroups = [];
-        this.templateRows = [
-          makeMatrixRow('', ['Depan', 'Belakang'], '', { denganSisi: true })
-        ];
+        // Start with 1 ready Nama Variant group so user immediately sees the Shopee-style Variant Tree
+        this.variantGroups = [makeVariantGroup('', [], false, 'vg_1')];
+        this.templateRows = [];
         this.shopeeItemIdsText = '';
         this.shopeeKeywordsText = '';
         this.autoCreatedFromShopee = false;
@@ -1324,28 +1489,55 @@ export default {
       this.galleryImages.splice(idx, 1);
     },
 
-    /* ---------- Shopee Variation Builder Handlers ---------- */
-    enableVariations: function () {
-      if (this.variantGroups.length >= 2) return;
-      this.variantGroups.push(makeVariantGroup('Warna', []));
-    },
-    addSecondVariantGroup: function () {
-      if (this.variantGroups.length >= 2) return;
-      this.variantGroups.push(makeVariantGroup('Ukuran', []));
+    /* ---------- Variant Tree & Exclusive Per-Group Dengan Sisi Handlers ---------- */
+    addVariantGroup: function () {
+      var nextNum = this.variantGroups.length + 1;
+      var defaultName =
+        this.variantGroups.length === 0
+          ? ''
+          : this.variantGroups.length === 1
+            ? 'Ukuran'
+            : '';
+      this.variantGroups.push(makeVariantGroup(defaultName, [], false, 'vg_' + nextNum));
     },
     removeVariantGroup: function (gIdx) {
       this.variantGroups.splice(gIdx, 1);
-      if (this.variantGroups.length > 0) {
+      if (this.activeGroups.length > 0) {
         this.syncMatrixFromGroups();
       } else {
-        // Returning to manual mode: keep existing rows editable or seed 1 if denganSisi ON
-        if (!this.templateRows.length && this.denganSisi) {
-          this.templateRows.push(
-            makeMatrixRow('', ['Depan', 'Belakang'], '', { denganSisi: true })
-          );
-        }
+        this.templateRows = [];
       }
       this.bulkFilterKey = '__all__';
+    },
+    onToggleGroupDenganSisi: function (gIdx, isChecked) {
+      var target = this.variantGroups[gIdx];
+      if (!target) return;
+
+      if (isChecked) {
+        var prevActive = null;
+        for (var i = 0; i < this.variantGroups.length; i++) {
+          if (i !== gIdx && this.variantGroups[i].denganSisi) {
+            prevActive = this.variantGroups[i];
+            this.variantGroups[i].denganSisi = false;
+          }
+        }
+        target.denganSisi = true;
+
+        if (prevActive) {
+          var targetLabel = (target.name || '').trim() || 'Nama Variant #' + (gIdx + 1);
+          this.$emit('notify', {
+            type: 'info',
+            message:
+              'Hanya 1 Nama Variant yang boleh mengaktifkan Dengan Sisi — dipindahkan ke ' +
+              targetLabel +
+              '.'
+          });
+        }
+      } else {
+        target.denganSisi = false;
+      }
+
+      this.syncMatrixFromGroups();
     },
     addOption: function (gIdx) {
       var group = this.variantGroups[gIdx];
@@ -1354,6 +1546,8 @@ export default {
         localId: nextUid('opt'),
         label: '',
         imageUrl: '',
+        sisiList: [],
+        newSideInput: '',
         editingPhoto: false
       });
     },
@@ -1366,11 +1560,11 @@ export default {
     toggleOptionPhotoEditor: function (opt) {
       if (!opt) return;
       var nextState = !opt.editingPhoto;
-      if (this.variantGroups[0]) {
-        this.variantGroups[0].options.forEach(function (o) {
+      this.variantGroups.forEach(function (g) {
+        (g.options || []).forEach(function (o) {
           o.editingPhoto = false;
         });
-      }
+      });
       opt.editingPhoto = nextState;
     },
     clearOptionPhoto: function (opt) {
@@ -1378,36 +1572,86 @@ export default {
       opt.imageUrl = '';
       this.syncMatrixFromGroups();
     },
+    addOptionSideChip: function (opt) {
+      if (!opt) return;
+      var additions = parseCommaList(opt.newSideInput);
+      if (!additions.length) return;
+      var existingLower = {};
+      (opt.sisiList || []).forEach(function (s) {
+        existingLower[s.toLowerCase()] = true;
+      });
+      additions.forEach(function (s) {
+        if (!existingLower[s.toLowerCase()]) {
+          existingLower[s.toLowerCase()] = true;
+          opt.sisiList.push(s);
+        }
+      });
+      opt.newSideInput = '';
+      this.syncMatrixFromGroups();
+    },
+    removeOptionSideChip: function (opt, sIdx) {
+      if (!opt || !Array.isArray(opt.sisiList)) return;
+      opt.sisiList.splice(sIdx, 1);
+      this.syncMatrixFromGroups();
+    },
+    applyBulkSidesToGroup: function (group) {
+      if (!group || !group.denganSisi) return;
+      var sides = parseCommaList(group.bulkSisiText);
+      if (!sides.length) return;
+      var count = 0;
+      (group.options || []).forEach(function (opt) {
+        opt.sisiList = sides.slice();
+        opt.newSideInput = '';
+        count += 1;
+      });
+      group.bulkSisiText = '';
+      this.syncMatrixFromGroups();
+      this.$emit('notify', {
+        type: 'success',
+        message: 'Daftar sisi sablon diterapkan ke ' + count + ' child variant.'
+      });
+    },
+
+    /* ---------- Cartesian Combination Matrix Sync ---------- */
     syncMatrixFromGroups: function () {
       var groups = this.activeGroups;
       if (!groups.length) {
+        this.templateRows = [];
         return;
       }
 
-      // Build cartesian product of active variation groups
-      var combos = [{ optIds: [], values: [], attrs: {}, imageUrl: '' }];
-      groups.forEach(function (grp, gIdx) {
+      var combos = [{ optIds: [], values: [], attrs: {}, imageUrl: '', inheritedSides: [] }];
+      var activeSisiGrp = groups.find(function (g) {
+        return g.denganSisi;
+      }) || null;
+
+      for (var gi = 0; gi < groups.length; gi++) {
+        var grp = groups[gi];
         var next = [];
-        combos.forEach(function (c) {
-          grp.options.forEach(function (opt) {
+        for (var ci = 0; ci < combos.length; ci++) {
+          var c = combos[ci];
+          for (var oi = 0; oi < grp.options.length; oi++) {
+            var opt = grp.options[oi];
             var labelText = (opt.label || '').trim();
-            if (!labelText) return;
+            if (!labelText) continue;
             var nextAttrs = Object.assign({}, c.attrs);
             nextAttrs[grp.name] = labelText;
+            var optImg = (opt.imageUrl || '').trim();
             next.push({
               optIds: c.optIds.concat([opt.localId]),
               values: c.values.concat([labelText]),
               attrs: nextAttrs,
-              imageUrl: gIdx === 0 ? (opt.imageUrl || '').trim() : c.imageUrl
+              imageUrl: c.imageUrl || optImg,
+              inheritedSides: grp.denganSisi ? dedupeSides(opt.sisiList) : c.inheritedSides
             });
-          });
-        });
+            if (next.length > MAX_COMBINATIONS) {
+              this.formError =
+                'Kombinasi variasi melebihi batas maksimal ' + MAX_COMBINATIONS + ' kombinasi.';
+              return;
+            }
+          }
+        }
         combos = next;
-      });
-
-      if (combos.length > 200) {
-        this.formError = 'Kombinasi variasi melebihi batas maksimal 200 varian.';
-        return;
       }
 
       // Index existing rows by comboKey, tierValues key, and namaTemplate (case-insensitive)
@@ -1436,33 +1680,30 @@ export default {
           (byTierKey[tierKey] && !usedRows[byTierKey[tierKey].localId] ? byTierKey[tierKey] : null) ||
           (byNameKey[nameKey] && !usedRows[byNameKey[nameKey].localId] ? byNameKey[nameKey] : null);
 
+        var rowDenganSisi = Boolean(activeSisiGrp && c.inheritedSides.length > 0);
+        var rowSides = activeSisiGrp ? c.inheritedSides.slice() : [];
+
         if (existing) {
           usedRows[existing.localId] = true;
           existing.comboKey = comboKey;
           existing.namaTemplate = comboName;
           existing.variantAttributes = c.attrs;
           existing.tierValues = c.values;
-          // Sync tier-1 option image if set on option, or clear if option cleared while keeping explicit non-matching fallback only when option has none?
-          // Best UX: Variasi 1 option image always reflects onto its rows.
           existing.imageUrl = c.imageUrl || '';
+          existing.denganSisi = rowDenganSisi;
+          existing.sisiList = rowSides;
           return existing;
         }
 
-        return makeMatrixRow(
-          comboName,
-          self.denganSisi ? ['Depan', 'Belakang'] : [],
-          '',
-          {
-            comboKey: comboKey,
-            denganSisi: self.denganSisi,
-            imageUrl: c.imageUrl || '',
-            variantAttributes: c.attrs,
-            tierValues: c.values
-          }
-        );
+        return makeMatrixRow(comboName, rowSides, '', {
+          comboKey: comboKey,
+          denganSisi: rowDenganSisi,
+          imageUrl: c.imageUrl || '',
+          variantAttributes: c.attrs,
+          tierValues: c.values
+        });
       });
 
-      // Reset bulk filter if selected option no longer exists
       if (this.bulkFilterKey !== '__all__') {
         var stillExists = this.bulkFilterOptions.some(function (f) {
           return f.key === self.bulkFilterKey;
@@ -1473,43 +1714,7 @@ export default {
       }
     },
 
-    /* ---------- Manual Rows & Side Chips ---------- */
-    addManualTemplateRow: function () {
-      this.templateRows.push(
-        makeMatrixRow(
-          '',
-          this.denganSisi ? ['Depan', 'Belakang'] : [],
-          '',
-          { denganSisi: this.denganSisi }
-        )
-      );
-    },
-    removeManualTemplateRow: function (idx) {
-      if (this.denganSisi && this.templateRows.length <= 1) return;
-      this.templateRows.splice(idx, 1);
-    },
-    addSideChip: function (row) {
-      if (!row) return;
-      var additions = parseCommaList(row.newSideInput);
-      if (!additions.length) return;
-      var existingLower = {};
-      (row.sisiList || []).forEach(function (s) {
-        existingLower[s.toLowerCase()] = true;
-      });
-      additions.forEach(function (s) {
-        if (!existingLower[s.toLowerCase()]) {
-          existingLower[s.toLowerCase()] = true;
-          row.sisiList.push(s);
-        }
-      });
-      row.newSideInput = '';
-    },
-    removeSideChip: function (row, sIdx) {
-      if (!row || !Array.isArray(row.sisiList)) return;
-      row.sisiList.splice(sIdx, 1);
-    },
-
-    /* ---------- Bulk Apply ("Terapkan ke Semua") ---------- */
+    /* ---------- Bulk HPP Apply ---------- */
     matchesBulkFilter: function (row) {
       if (this.bulkFilterKey === '__all__') return true;
       var parts = this.bulkFilterKey.split('::');
@@ -1518,38 +1723,19 @@ export default {
       var optLabel = parts.slice(1).join('::');
       return Boolean(row.variantAttributes && row.variantAttributes[gName] === optLabel);
     },
-    applyBulkToMatrix: function () {
+    applyBulkHppToMatrix: function () {
       if (!this.canApplyBulk) return;
-      var hasHpp = this.bulkHpp !== '' && this.bulkHpp !== null && this.bulkHpp !== undefined;
-      var cleanHpp = hasHpp ? Math.max(0, Math.round(Number(this.bulkHpp) || 0)) : null;
-      var parsedSides =
-        this.denganSisi && this.bulkDenganSisi !== 'off'
-          ? parseCommaList(this.bulkSidesText)
-          : [];
-
+      var cleanHpp = Math.max(0, Math.round(Number(this.bulkHpp) || 0));
       var affected = 0;
       var self = this;
       this.templateRows.forEach(function (row) {
         if (!self.matchesBulkFilter(row)) return;
+        row.hppPerPcs = cleanHpp;
         affected += 1;
-        if (hasHpp) {
-          row.hppPerPcs = cleanHpp;
-        }
-        if (self.denganSisi) {
-          if (self.bulkDenganSisi === 'on') {
-            row.denganSisi = true;
-          } else if (self.bulkDenganSisi === 'off') {
-            row.denganSisi = false;
-          }
-          if (parsedSides.length && row.denganSisi) {
-            row.sisiList = parsedSides.slice();
-          }
-        }
       });
-
       this.$emit('notify', {
         type: 'success',
-        message: 'Pengaturan massal diterapkan ke ' + affected + ' varian.'
+        message: 'HPP ' + this.formatRupiah(cleanHpp) + ' diterapkan ke ' + affected + ' kombinasi.'
       });
     },
 
@@ -1564,12 +1750,15 @@ export default {
     saveProduk: async function () {
       this.formError = '';
 
-      // Flush pending side input typed without pressing Enter
+      // Flush pending side input typed on any child variant without pressing Enter
       var self = this;
-      this.templateRows.forEach(function (row) {
-        if ((row.newSideInput || '').trim()) {
-          self.addSideChip(row);
-        }
+      this.variantGroups.forEach(function (grp) {
+        if (!grp || !grp.denganSisi) return;
+        (grp.options || []).forEach(function (opt) {
+          if ((opt.newSideInput || '').trim()) {
+            self.addOptionSideChip(opt);
+          }
+        });
       });
 
       // Flush pending gallery image URL if user pasted without clicking button
@@ -1596,14 +1785,19 @@ export default {
         return;
       }
 
-      // Build clean variantGroups with { name, options: [{ label, imageUrl }] }
+      // Validate & build canonical variantGroups:
+      // [{ id, name, denganSisi (max 1 true), options: [{ label, imageUrl, sisiList }] }]
       var cleanVariantGroups = [];
       var seenGroupNames = {};
+      var foundActiveSisi = false;
+
       for (var g = 0; g < this.variantGroups.length; g++) {
         var grp = this.variantGroups[g];
         var gName = (grp.name || '').trim();
+        var gDenganSisi = Boolean(grp.denganSisi) && !foundActiveSisi;
         var seenOpt = {};
         var cleanOpts = [];
+
         for (var o = 0; o < (grp.options || []).length; o++) {
           var opt = grp.options[o];
           var oLabel = (opt.label || '').trim();
@@ -1611,88 +1805,104 @@ export default {
           var oLow = oLabel.toLowerCase();
           if (seenOpt[oLow]) {
             this.formError =
-              'Pilihan "' + oLabel + '" duplikat pada Variasi "' + (gName || '#' + (g + 1)) + '".';
+              'Child variant "' + oLabel + '" duplikat pada Nama Variant "' + (gName || '#' + (g + 1)) + '".';
             this.scrollToError();
             return;
           }
           seenOpt[oLow] = true;
+
+          var optSides = gDenganSisi ? dedupeSides(opt.sisiList) : [];
+          if (gDenganSisi && !optSides.length) {
+            this.formError =
+              'Child variant "' +
+              oLabel +
+              '" pada Nama Variant "' +
+              (gName || '#' + (g + 1)) +
+              '" wajib memiliki minimal 1 sisi sablon (atau matikan toggle Dengan Sisi).';
+            this.scrollToError();
+            return;
+          }
+
           cleanOpts.push({
             label: oLabel,
-            imageUrl: g === 0 ? (opt.imageUrl || '').trim() : ''
+            imageUrl: (opt.imageUrl || '').trim(),
+            sisiList: optSides
           });
         }
 
         if (gName && !cleanOpts.length) {
-          this.formError = 'Variasi "' + gName + '" wajib memiliki minimal 1 pilihan.';
+          this.formError = 'Nama Variant "' + gName + '" wajib memiliki minimal 1 Child Variant.';
           this.scrollToError();
           return;
         }
         if (!gName && cleanOpts.length) {
-          this.formError = 'Nama Variasi #' + (g + 1) + ' wajib diisi.';
+          this.formError = 'Nama Variant #' + (g + 1) + ' wajib diisi.';
           this.scrollToError();
           return;
         }
         if (gName && cleanOpts.length) {
           var gLow = gName.toLowerCase();
           if (seenGroupNames[gLow]) {
-            this.formError = 'Nama Variasi "' + gName + '" tidak boleh duplikat.';
+            this.formError = 'Nama Variant "' + gName + '" tidak boleh duplikat.';
             this.scrollToError();
             return;
           }
           seenGroupNames[gLow] = true;
+          if (gDenganSisi) {
+            foundActiveSisi = true;
+          }
           cleanVariantGroups.push({
+            id: String(grp.id || '').trim() || 'vg_' + (cleanVariantGroups.length + 1),
             name: gName,
+            denganSisi: gDenganSisi,
             options: cleanOpts
           });
         }
       }
+
+      // Sync matrix one final time so templateRows strictly match cleanVariantGroups
+      if (cleanVariantGroups.length > 0) {
+        this.syncMatrixFromGroups();
+      } else {
+        this.templateRows = [];
+      }
+
+      var derivedDenganSisi = cleanVariantGroups.some(function (vg) {
+        return vg.denganSisi;
+      });
+      var activeGrp = cleanVariantGroups.find(function (vg) {
+        return vg.denganSisi;
+      }) || null;
 
       var seenTemplates = {};
       var cleanTemplates = [];
       for (var t = 0; t < this.templateRows.length; t++) {
         var tpl = this.templateRows[t];
         var tplName = (tpl.namaTemplate || '').trim();
-        if (!tplName) {
-          this.formError = 'Nama varian / template ke-' + (t + 1) + ' wajib diisi.';
-          this.scrollToError();
-          return;
-        }
+        if (!tplName) continue;
         var tplLower = tplName.toLowerCase();
         if (seenTemplates[tplLower]) {
-          this.formError = 'Nama varian / template "' + tplName + '" tidak boleh duplikat.';
+          this.formError = 'Kombinasi varian "' + tplName + '" tidak boleh duplikat.';
           this.scrollToError();
           return;
         }
         seenTemplates[tplLower] = true;
 
-        var tplDenganSisi = Boolean(this.denganSisi && tpl.denganSisi);
-        var rawSides = [];
-        if (tplDenganSisi) {
-          var seenSides = {};
-          for (var s = 0; s < (tpl.sisiList || []).length; s++) {
-            var sideVal = String(tpl.sisiList[s] || '').trim();
-            if (!sideVal) continue;
-            var sideLower = sideVal.toLowerCase();
-            if (!seenSides[sideLower]) {
-              seenSides[sideLower] = true;
-              rawSides.push(sideVal);
-            }
-          }
-          if (!rawSides.length) {
-            this.formError =
-              'Varian "' +
-              tplName +
-              '" wajib memiliki minimal 1 sisi (atau matikan toggle Dengan Sisi varian ini).';
-            this.scrollToError();
-            return;
-          }
+        var inheritedSides = [];
+        if (activeGrp) {
+          var chosenLabel =
+            (tpl.variantAttributes && tpl.variantAttributes[activeGrp.name]) || '';
+          var chosenOpt = activeGrp.options.find(function (o) {
+            return o.label.toLowerCase() === String(chosenLabel || '').trim().toLowerCase();
+          });
+          inheritedSides = chosenOpt ? dedupeSides(chosenOpt.sisiList) : dedupeSides(tpl.sisiList);
         }
 
         cleanTemplates.push({
           id: tpl.id,
           namaTemplate: tplName,
-          denganSisi: tplDenganSisi,
-          sisiList: rawSides,
+          denganSisi: Boolean(derivedDenganSisi && inheritedSides.length > 0),
+          sisiList: derivedDenganSisi ? inheritedSides : [],
           imageUrl: (tpl.imageUrl || '').trim(),
           variantAttributes: tpl.variantAttributes || {},
           tierValues: Array.isArray(tpl.tierValues) ? tpl.tierValues : [],
@@ -1709,15 +1919,8 @@ export default {
         });
       }
 
-      if (cleanTemplates.length > 200) {
-        this.formError = 'Maksimal 200 varian/template per produk.';
-        this.scrollToError();
-        return;
-      }
-
-      if (this.denganSisi && !cleanTemplates.length) {
-        this.formError =
-          'Tambahkan minimal 1 varian/template sisi atau matikan toggle "Dengan Sisi Sablon".';
+      if (cleanTemplates.length > MAX_COMBINATIONS) {
+        this.formError = 'Maksimal ' + MAX_COMBINATIONS + ' kombinasi varian per produk.';
         this.scrollToError();
         return;
       }
@@ -1738,7 +1941,7 @@ export default {
         namaKategori: namaKategori,
         imageUrl: this.galleryImages[0] || '',
         images: this.galleryImages.slice(),
-        denganSisi: Boolean(this.denganSisi),
+        denganSisi: derivedDenganSisi,
         variantGroups: cleanVariantGroups,
         hppDefault: Math.max(0, Math.round(Number(this.hppDefault) || 0)),
         shopeeItemIds: parseCommaList(this.shopeeItemIdsText),

@@ -138,6 +138,12 @@ export default {
           badge: ''
         },
         {
+          key: 'manajemen-harga',
+          label: 'Manajemen Harga',
+          icon: 'sell',
+          badge: ''
+        },
+        {
           key: 'akun-karyawan',
           label: 'Akun Karyawan',
           icon: 'manage_accounts',

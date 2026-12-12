@@ -23,7 +23,7 @@ const firebaseConfig = {
 
 var DEFAULT_DRIVE_ROOT_FOLDER = 'ZCP_STORE_FILES';
 var GAS_URL =
-  'https://script.google.com/macros/s/AKfycbzv_QBc2qbwi9QFB_h9j_f_AJ5aNg7JyjnomFO7VOcB-nr1r5ou-i-UFt7sfPaGUqPHig/exec';
+  'https://script.google.com/macros/s/AKfycbwhZ1gSjbn1N_JoBb0WVNwC8oJmmwHAVwL6xRjSCL9NBpWxTCmb3oZHX0qyUF6JJXcJdQ/exec';
 var runtimeDriveConfig = {
   clientId: '',
   clientSecret: '',

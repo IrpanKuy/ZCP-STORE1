@@ -118,6 +118,7 @@
         :group-sablon-list="groupSablonList"
         :stats="pesananStats"
         :status-tab-counts="pesananStatusTabCounts"
+        :page-info="pesananPageInfo"
         :loading="loadingPesanan"
         :searching="loadingPesananQuery"
         :drive-ready="driveReady"
@@ -131,8 +132,9 @@
         @request-confirm="openConfirm"
         @go-master="navigatePage('master-data')"
         @refresh-group-sablon="loadMasterGroupSablon"
-        @load-more="loadMorePesanan"
-        @request-page-size="onRequestPesananPageSize"
+        @prev-page="onPrevPesananPage"
+        @next-page="onNextPesananPage"
+        @change-page-size="onChangePesananPageSize"
         @query-orders="onQueryPesananServer"
         @refresh-orders="onRefreshOrders"
         @sync-shopee="runShopeeSync({ source: 'manual_pesanan' })"
@@ -150,6 +152,7 @@
         :staff-list="staffList"
         :stats="pesananStats"
         :status-tab-counts="operasionalStatusTabCounts"
+        :page-info="pesananPageInfo"
         :loading="loadingPesanan"
         :searching="loadingPesananQuery"
         :user-role="user.role"
@@ -160,8 +163,9 @@
         @notify="addToast"
         @request-confirm="openConfirm"
         @go-pesanan="navigatePage('pesanan')"
-        @load-more="loadMorePesanan"
-        @request-page-size="onRequestPesananPageSize"
+        @prev-page="onPrevPesananPage"
+        @next-page="onNextPesananPage"
+        @change-page-size="onChangePesananPageSize"
         @query-orders="onQueryOperasionalServer"
         @refresh-orders="onRefreshOrders"
       ></operasional-view>
@@ -251,7 +255,10 @@
 
       <master-data-view
         v-else-if="currentPage === 'master-data'"
-        :produk-list="produkList"
+        :produk-list="produkPageList"
+        :master-counts="masterCounts"
+        :produk-page-info="produkPageInfo"
+        :searching-produk="loadingProdukQuery"
         :kategori-produk-list="kategoriProdukList"
         :expedisi-list="expedisiList"
         :asal-pesanan-list="asalPesananList"
@@ -272,7 +279,12 @@
         :user-role="user.role"
         @notify="addToast"
         @request-confirm="openConfirm"
-        @refresh-produk="loadMasterProduk"
+        @refresh-produk="onRefreshProdukPage"
+        @query-produk="onQueryProdukServer"
+        @next-produk-page="onNextProdukPage"
+        @prev-produk-page="onPrevProdukPage"
+        @change-produk-page-size="onChangeProdukPageSize"
+        @need-pesanan-for-group="onNeedPesananForGroup"
         @refresh-kategori-produk="loadMasterKategoriProduk"
         @refresh-expedisi="loadMasterExpedisi"
         @refresh-asal-pesanan="loadMasterAsalPesanan"
@@ -310,6 +322,26 @@
         @go-master="navigatePage('master-data')"
         @go-settings="navigatePage('pengaturan')"
       ></profit-shopee-view>
+
+      <manajemen-harga-view
+        v-else-if="currentPage === 'manajemen-harga' && user.role === 'superadmin'"
+        :produk-list="produkPageList"
+        :kategori-produk-list="kategoriProdukList"
+        :pricing-config="shopeePricingConfig"
+        :master-counts="masterCounts"
+        :page-info="produkPageInfo"
+        :loading="loadingProduk"
+        :searching="loadingProdukQuery"
+        :user-role="user.role"
+        @notify="addToast"
+        @request-confirm="openConfirm"
+        @pricing-config-updated="onShopeePricingConfigUpdated"
+        @query-produk="onQueryProdukServer"
+        @next-produk-page="onNextProdukPage"
+        @prev-produk-page="onPrevProdukPage"
+        @change-produk-page-size="onChangeProdukPageSize"
+        @refresh-produk="onRefreshProdukPage"
+      ></manajemen-harga-view>
 
       <akun-karyawan-view
         v-else-if="currentPage === 'akun-karyawan' && user.role === 'superadmin'"
@@ -407,6 +439,7 @@ import AbsensiView from './components/AbsensiView.vue';
 import MasterDataView from './components/MasterDataView.vue';
 import MasterProdukFormView from './components/MasterProdukFormView.vue';
 import ProfitShopeeView from './components/ProfitShopeeView.vue';
+import ManajemenHargaView from './components/ManajemenHargaView.vue';
 import AkunKaryawanView from './components/AkunKaryawanView.vue';
 import ActivityLogView from './components/ActivityLogView.vue';
 import PengaturanView from './components/PengaturanView.vue';
@@ -431,7 +464,7 @@ import { ZcpHelperTaskService } from './services/helperTaskService.js';
 import { ZcpShopeeGatewayService } from './services/shopeeGatewayService.js';
 import { ZcpShopeeSyncService } from './services/shopeeSyncService.js';
 
-var SUPERADMIN_ONLY_PAGES = ['profit-shopee', 'akun-karyawan', 'log-aktivitas', 'pengaturan'];
+var SUPERADMIN_ONLY_PAGES = ['profit-shopee', 'manajemen-harga', 'akun-karyawan', 'log-aktivitas', 'pengaturan'];
 var MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
 var SIDEBAR_COUNTS_TTL_MS = 45 * 1000;
 var VALID_PAGES = [
@@ -445,6 +478,7 @@ var VALID_PAGES = [
   'master-data',
   'master-produk-form',
   'profit-shopee',
+  'manajemen-harga',
   'akun-karyawan',
   'log-aktivitas',
   'pengaturan'
@@ -489,6 +523,7 @@ var PAGE_TITLES = {
   gaji: { title: 'Gaji', breadcrumb: 'Gaji' },
   absensi: { title: 'Absensi', breadcrumb: 'Absensi' },
   'profit-shopee': { title: 'Profit Shopee', breadcrumb: 'Profit Shopee' },
+  'manajemen-harga': { title: 'Manajemen Harga', breadcrumb: 'Manajemen Harga' },
   'akun-karyawan': { title: 'Akun Karyawan', breadcrumb: 'Akun Karyawan' },
   'log-aktivitas': { title: 'Log Aktivitas', breadcrumb: 'Log Aktivitas' },
   pengaturan: { title: 'Pengaturan', breadcrumb: 'Pengaturan' }
@@ -523,6 +558,7 @@ export default {
     MasterDataView: MasterDataView,
     MasterProdukFormView: MasterProdukFormView,
     ProfitShopeeView: ProfitShopeeView,
+    ManajemenHargaView: ManajemenHargaView,
     AkunKaryawanView: AkunKaryawanView,
     ActivityLogView: ActivityLogView,
     PengaturanView: PengaturanView,
@@ -567,6 +603,21 @@ export default {
         }
       ),
       shopeeSyncState: null,
+      shopeePricingConfig: Object.assign(
+        {},
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_SHOPEE_PRICING_CONFIG) || {
+          adminFeePercent: 8,
+          goxEnabled: true,
+          goxPercent: 5.5,
+          goxCapRp: 40000,
+          promoXtraEnabled: true,
+          promoXtraPercent: 4.5,
+          promoXtraCapRp: 20000,
+          otherFeePercent: 0,
+          fixedOrderFeeRp: 1250,
+          roundingStep: 500
+        }
+      ),
       shopeeOrdersForProfit: [],
       loadingShopeeProfit: false,
       syncingShopee: false,
@@ -617,12 +668,36 @@ export default {
       lastLogDoc: null,
       hasMoreLogs: false,
       pesananLimit: 10,
+      pesananPage: 1,
+      pesananPageSize: 10,
+      pesananCursorStack: [null],
+      pesananLastDoc: null,
       hasMorePesanan: false,
       pesananQueryOptions: {},
       pesananServerFilters: null,
       operasionalServerFilters: null,
       loadingPesananQuery: false,
       pesananQuerySeq: 0,
+      produkPageList: [],
+      produkPage: 1,
+      produkPageSize: 10,
+      produkCursorStack: [null],
+      produkLastDoc: null,
+      hasMoreProduk: false,
+      loadingProdukQuery: false,
+      produkQuerySeq: 0,
+      produkServerFilters: { search: '', kategori: '' },
+      masterGroupPesananLoaded: false,
+      masterCounts: {
+        produkCount: null,
+        kategoriCount: null,
+        expedisiCount: null,
+        asalPesananCount: null,
+        statusShopeeCount: null,
+        groupSablonCount: null,
+        helperCount: null,
+        tugasHelperCount: null
+      },
       sablonLimit: 10,
       hasMoreSablon: false,
       sidebarCounts: {
@@ -667,9 +742,9 @@ export default {
         expedisiCount: 0
       },
       pesananStats: {
-        totalPesanan: 0,
-        activePesanan: 0,
-        donePesanan: 0,
+        totalPesanan: null,
+        activePesanan: null,
+        donePesanan: null,
         totalPcs: null,
         activePcs: null,
         overduePesanan: null,
@@ -767,6 +842,28 @@ export default {
         if (isSuper) return true;
         return Array.isArray(r.involvedUids) && r.involvedUids.indexOf(uid) !== -1;
       }).length;
+    },
+    pesananPageInfo: function () {
+      return {
+        page: this.pesananPage,
+        pageSize: this.pesananPageSize,
+        hasMore: Boolean(this.hasMorePesanan),
+        hasPrev: this.pesananPage > 1,
+        serverMode: true
+      };
+    },
+    produkPageInfo: function () {
+      return {
+        page: this.produkPage,
+        pageSize: this.produkPageSize,
+        hasMore: Boolean(this.hasMoreProduk),
+        hasPrev: this.produkPage > 1,
+        totalCount:
+          this.masterCounts && typeof this.masterCounts.produkCount === 'number'
+            ? this.masterCounts.produkCount
+            : null,
+        serverMode: true
+      };
     }
   },
   watch: {
@@ -893,7 +990,11 @@ export default {
     },
     onAiDataMutated: function (info) {
       if (info && info.touchedMaster) {
-        this.loadMasterProduk(true);
+        if (this.currentPage === 'master-data' || this.currentPage === 'manajemen-harga') {
+          this.onRefreshProdukPage();
+        } else {
+          this.loadMasterProduk(true);
+        }
         this.loadMasterKategoriProduk(true);
         this.loadMasterExpedisi(true);
         this.loadMasterAsalPesanan(true);
@@ -905,6 +1006,9 @@ export default {
     onAllPesananCleared: function () {
       this.pesananList = [];
       this.shopeeOrdersForProfit = [];
+      this.pesananPage = 1;
+      this.pesananCursorStack = [null];
+      this.pesananLastDoc = null;
       this.hasMorePesanan = false;
       this.pesananStatusTabCounts = { all: 0, empty: 0, byStatus: {} };
       this.operasionalStatusTabCounts = { all: 0, empty: 0, byStatus: {} };
@@ -914,8 +1018,14 @@ export default {
     },
     onAllProdukCleared: function () {
       this.produkList = [];
+      this.produkPageList = [];
+      this.produkPage = 1;
+      this.produkCursorStack = [null];
+      this.produkLastDoc = null;
+      this.hasMoreProduk = false;
       this.cacheTimestamps.produk = 0;
       this.refreshSidebarCounts(true);
+      this.refreshMasterCounts();
       this.refreshDashboardStats();
     },
     openCreateSablonPage: function () {
@@ -1038,7 +1148,9 @@ export default {
       this.navigatePage('master-produk-form');
     },
     onProdukFormSaved: function () {
-      this.loadMasterProduk(true);
+      this.cacheTimestamps.produk = 0;
+      this.refreshSidebarCounts(true);
+      this.refreshMasterCounts();
       this.produkFormState = {
         mode: 'create',
         produk: null
@@ -1137,16 +1249,15 @@ export default {
               self.showCompletedInOperasional = cfg.showCompletedInOperasional !== false;
               if (resolved && self.currentPage === 'operasional' && prevShowCompleted !== self.showCompletedInOperasional) {
                 self.refreshStatusTabCounts('operasional');
-                if (self.operasionalServerFilters) {
-                  self.runServerPesananQuery(
-                    'operasional',
-                    Object.assign({}, self.operasionalServerFilters, {
-                      showCompleted: self.showCompletedInOperasional
-                    })
-                  );
-                } else {
-                  self.loadPageData('operasional');
-                }
+                var nextFilters = Object.assign(
+                  {},
+                  self.operasionalServerFilters || {},
+                  { showCompleted: self.showCompletedInOperasional }
+                );
+                self.fetchPesananPageServer('operasional', nextFilters, {
+                  page: 1,
+                  resetCursors: true
+                });
               }
               if (!resolved) {
                 resolved = true;
@@ -1195,6 +1306,12 @@ export default {
           })
           .catch(function () {});
 
+        ZcpSettingsService.fetchShopeePricingConfig()
+          .then(function (prCfg) {
+            self.onShopeePricingConfigUpdated(prCfg);
+          })
+          .catch(function () {});
+
         if (typeof this.unsubShopeeSyncState === 'function') {
           this.unsubShopeeSyncState();
           this.unsubShopeeSyncState = null;
@@ -1206,6 +1323,11 @@ export default {
           function () {}
         );
       }
+    },
+    onShopeePricingConfigUpdated: function (cfg) {
+      var def =
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_SHOPEE_PRICING_CONFIG) || {};
+      this.shopeePricingConfig = Object.assign({}, def, cfg || {});
     },
     onShopeeConfigUpdated: function (cfg) {
       var def =
@@ -1238,12 +1360,27 @@ export default {
       this.shopeeAutoSyncTimer = setInterval(function () {
         if (typeof document !== 'undefined' && document.hidden) return;
         if (!self.user || self.user.role !== 'superadmin') return;
+        // Req #7: Jangan pernah auto-sync pesanan saat user berada di Master Data / Master Produk / Manajemen Harga
+        if (
+          self.currentPage === 'master-data' ||
+          self.currentPage === 'master-produk-form' ||
+          self.currentPage === 'manajemen-harga'
+        ) {
+          return;
+        }
         self.runShopeeSync({ source: 'auto_poll', silent: true });
       }, intervalMs);
 
       if (typeof document !== 'undefined') {
         this.visibilityChangeHandler = function () {
           if (!document.hidden && self.user && self.user.role === 'superadmin') {
+            if (
+              self.currentPage === 'master-data' ||
+              self.currentPage === 'master-produk-form' ||
+              self.currentPage === 'manajemen-harga'
+            ) {
+              return;
+            }
             var lastAt =
               self.shopeeSyncState && self.shopeeSyncState.lastSyncTimeSec
                 ? Number(self.shopeeSyncState.lastSyncTimeSec) * 1000
@@ -1277,9 +1414,15 @@ export default {
       var silent = Boolean(o.silent);
       this.syncingShopee = true;
       try {
+        var srcName = o.source || 'manual_web';
+        var useAllTime =
+          o.allTime !== undefined
+            ? Boolean(o.allTime)
+            : srcName !== 'auto_poll';
         var res = await ZcpShopeeSyncService.syncShopeeOrders({
-          source: o.source || 'manual_web',
-          fullSync: Boolean(o.fullSync),
+          source: srcName,
+          allTime: useAllTime,
+          fullSync: Boolean(o.fullSync || useAllTime),
           daysBack: o.daysBack || this.shopeeConfig.syncDaysBack,
           includeUnpaid: this.shopeeConfig.includeUnpaid,
           autoSetDeadlineFromShipByDate: this.shopeeConfig.autoSetDeadlineFromShipByDate,
@@ -1298,11 +1441,13 @@ export default {
             if (this.currentPage === 'pesanan' || this.currentPage === 'operasional') {
               this.refreshPesananStats();
               this.refreshStatusTabCounts(this.currentPage);
-              if (this.currentPage === 'pesanan' && this.pesananServerFilters) {
-                this.runServerPesananQuery('pesanan', this.pesananServerFilters);
-              } else if (this.currentPage === 'operasional' && this.operasionalServerFilters) {
-                this.runServerPesananQuery('operasional', this.operasionalServerFilters);
-              }
+              var syncPageFilters =
+                this.currentPage === 'operasional'
+                  ? this.operasionalServerFilters || { showCompleted: this.showCompletedInOperasional }
+                  : this.pesananServerFilters || {};
+              this.fetchPesananPageServer(this.currentPage, syncPageFilters, {
+                page: this.pesananPage
+              });
             }
             if (this.currentPage === 'profit-shopee') {
               this.loadShopeeOrdersForProfit();
@@ -1350,6 +1495,12 @@ export default {
       try {
         this.sidebarCounts = await ZcpStatsService.fetchSidebarCounts(this.user);
         this.cacheTimestamps.sidebarCounts = Date.now();
+        if (
+          force !== false &&
+          (this.currentPage === 'master-data' || this.currentPage === 'manajemen-harga')
+        ) {
+          this.refreshMasterCounts();
+        }
       } catch (e) {
         // Abaikan jika gagal hitung agregasi
       }
@@ -1368,6 +1519,19 @@ export default {
         this.pesananStats = await ZcpStatsService.fetchPesananStats();
       } catch (e) {
         // Abaikan jika gagal hitung agregasi pesanan
+      }
+    },
+    refreshMasterCounts: async function () {
+      if (!this.user || !ZcpStatsService || typeof ZcpStatsService.fetchMasterCounts !== 'function') {
+        return;
+      }
+      try {
+        var counts = await ZcpStatsService.fetchMasterCounts();
+        if (counts && typeof counts === 'object') {
+          this.masterCounts = Object.assign({}, this.masterCounts, counts);
+        }
+      } catch (e) {
+        // Abaikan jika gagal hitung agregasi master
       }
     },
     getCollectedStatusShopeeNames: function () {
@@ -1436,6 +1600,12 @@ export default {
         this.loadingPesanan = false;
       }
     },
+    normalizeServerPageSize: function (val) {
+      var n = Number(val);
+      if (n === 10 || n === 25 || n === 50) return n;
+      if (n > 0 && n <= 100) return n;
+      return 10;
+    },
     getInitialServerLimit: function () {
       if (this.defaultPageSize === 'all') return 500;
       var n = Number(this.defaultPageSize);
@@ -1447,6 +1617,7 @@ export default {
       this.refreshSidebarCounts(false);
 
       var initialLimit = this.getInitialServerLimit();
+      var serverPageSize = this.normalizeServerPageSize(this.defaultPageSize);
 
       if (pageKey === 'dashboard') {
         this.refreshDashboardStats();
@@ -1455,9 +1626,17 @@ export default {
       }
 
       if (pageKey === 'pesanan') {
-        this.pesananLimit = initialLimit;
+        this.pesananPageSize = serverPageSize;
+        this.pesananPage = 1;
+        this.pesananCursorStack = [null];
+        this.pesananLastDoc = null;
+        this.pesananServerFilters = null;
         this.refreshPesananStats();
-        this.subscribePesananList({});
+        this.fetchPesananPageServer('pesanan', {}, {
+          page: 1,
+          resetCursors: true,
+          initialLoad: true
+        });
         this.loadMasterProduk(false);
         this.loadMasterKategoriProduk(false);
         this.loadMasterExpedisi(false);
@@ -1472,10 +1651,16 @@ export default {
       }
 
       if (pageKey === 'operasional') {
-        this.pesananLimit = initialLimit;
+        this.pesananPageSize = serverPageSize;
+        this.pesananPage = 1;
+        this.pesananCursorStack = [null];
+        this.pesananLastDoc = null;
+        this.operasionalServerFilters = null;
         this.refreshPesananStats();
-        this.subscribePesananList(
-          this.showCompletedInOperasional ? {} : { statusSelesai: false }
+        this.fetchPesananPageServer(
+          'operasional',
+          { showCompleted: this.showCompletedInOperasional },
+          { page: 1, resetCursors: true, initialLoad: true }
         );
         this.loadMasterProduk(false);
         this.loadMasterKategoriProduk(false);
@@ -1531,7 +1716,20 @@ export default {
       }
 
       if (pageKey === 'master-data') {
-        this.loadMasterProduk(false);
+        // Req #6: Gunakan server-side pagination (10 produk/halaman) + agregasi 0-read;
+        // JANGAN fetch 300 pesanan atau seluruh master_produk sekaligus saat membuka Master Data!
+        this.produkPageSize = serverPageSize;
+        this.produkPage = 1;
+        this.produkCursorStack = [null];
+        this.produkLastDoc = null;
+        this.produkServerFilters = { search: '', kategori: '' };
+        this.masterGroupPesananLoaded = false;
+        this.refreshMasterCounts();
+        this.fetchProdukPageServer(this.produkServerFilters, {
+          page: 1,
+          resetCursors: true,
+          initialLoad: true
+        });
         this.loadMasterKategoriProduk(false);
         this.loadMasterExpedisi(false);
         this.loadMasterAsalPesanan(false);
@@ -1539,8 +1737,6 @@ export default {
         this.loadMasterGroupSablon(false);
         this.loadMasterHelper(false);
         this.loadMasterTugasHelper(false);
-        this.pesananLimit = 300;
-        this.subscribePesananList({});
         return;
       }
 
@@ -1553,6 +1749,28 @@ export default {
       if (pageKey === 'profit-shopee') {
         this.loadMasterProduk(false);
         this.loadShopeeOrdersForProfit();
+        return;
+      }
+
+      if (pageKey === 'manajemen-harga') {
+        var selfPricing = this;
+        this.produkPageSize = serverPageSize;
+        this.produkPage = 1;
+        this.produkCursorStack = [null];
+        this.produkLastDoc = null;
+        this.produkServerFilters = { search: '', kategori: '' };
+        this.refreshMasterCounts();
+        this.fetchProdukPageServer(this.produkServerFilters, {
+          page: 1,
+          resetCursors: true,
+          initialLoad: true
+        });
+        this.loadMasterKategoriProduk(false);
+        ZcpSettingsService.fetchShopeePricingConfig()
+          .then(function (prCfg) {
+            selfPricing.onShopeePricingConfigUpdated(prCfg);
+          })
+          .catch(function () {});
         return;
       }
 
@@ -1966,12 +2184,13 @@ export default {
           (sortOrder && sortOrder !== 'newest')
       );
     },
-    runServerPesananQuery: async function (targetPage, filters, options) {
+    fetchPesananPageServer: async function (targetPage, filters, options) {
       if (!this.user || !ZcpPesananService || typeof ZcpPesananService.queryPesananServer !== 'function') {
         return;
       }
       var page = targetPage === 'operasional' ? 'operasional' : 'pesanan';
       var raw = filters && typeof filters === 'object' ? filters : {};
+      var opts = options && typeof options === 'object' ? options : {};
       var normalized = {
         search: String(raw.search || '').trim(),
         statusFilter: raw.statusFilter || 'all',
@@ -2003,64 +2222,281 @@ export default {
         this.unsubPesanan = null;
       }
 
+      if (opts.resetCursors) {
+        this.pesananPage = 1;
+        this.pesananCursorStack = [null];
+        this.pesananLastDoc = null;
+      }
+
+      var targetPageNum =
+        Number(opts.page) > 0 ? Math.floor(Number(opts.page)) : this.pesananPage;
+      var pageSize =
+        Number(opts.pageSize) > 0
+          ? this.normalizeServerPageSize(opts.pageSize)
+          : this.normalizeServerPageSize(this.pesananPageSize);
+      var startAfterDoc =
+        targetPageNum > 1 ? this.pesananCursorStack[targetPageNum - 1] || null : null;
+
       this.pesananQuerySeq += 1;
       var seq = this.pesananQuerySeq;
       this.loadingPesananQuery = true;
-
-      var limitCount =
-        options && Number(options.limitCount) > 0
-          ? Number(options.limitCount)
-          : this.pesananLimit;
+      if (opts.initialLoad) {
+        this.loadingPesanan = true;
+      }
 
       try {
         var res = await ZcpPesananService.queryPesananServer(normalized, {
-          limitCount: limitCount
+          pageSize: pageSize,
+          startAfterDoc: startAfterDoc
         });
         if (seq !== this.pesananQuerySeq || this.currentPage !== page) {
           return;
         }
-        this.pesananList = Array.isArray(res && res.items) ? res.items : [];
+        var items = Array.isArray(res && res.items) ? res.items : [];
+        if (items.length === 0 && targetPageNum > 1) {
+          // Jika halaman terakhir kosong setelah penghapusan, kembali 1 halaman
+          var fallbackPage = targetPageNum - 1;
+          this.pesananCursorStack = this.pesananCursorStack.slice(0, fallbackPage);
+          this.loadingPesanan = false;
+          this.loadingPesananQuery = false;
+          this.fetchPesananPageServer(page, normalized, { page: fallbackPage });
+          return;
+        }
+        this.pesananList = items;
         this.hasMorePesanan = Boolean(res && res.hasMore);
+        this.pesananLastDoc = (res && res.lastDoc) || null;
+        this.pesananPage = targetPageNum;
+        this.pesananPageSize = pageSize;
         this.loadingPesanan = false;
         this.loadingPesananQuery = false;
-
-        if (!active) {
-          var subOpts =
-            page === 'operasional' && !this.showCompletedInOperasional
-              ? { statusSelesai: false }
-              : {};
-          this.subscribePesananList(subOpts, { silentLoading: true });
-        }
       } catch (err) {
         if (seq !== this.pesananQuerySeq) return;
+        this.loadingPesanan = false;
         this.loadingPesananQuery = false;
         this.addToast({
           type: 'error',
-          message: 'Gagal mencari pesanan di server: ' + ((err && err.message) || 'Terjadi kesalahan')
+          message: 'Gagal memuat pesanan dari server: ' + ((err && err.message) || 'Terjadi kesalahan')
         });
       }
     },
+    runServerPesananQuery: function (targetPage, filters, options) {
+      return this.fetchPesananPageServer(
+        targetPage,
+        filters,
+        Object.assign({ page: 1, resetCursors: true }, options || {})
+      );
+    },
     onQueryPesananServer: function (filters) {
-      this.runServerPesananQuery('pesanan', filters);
+      this.fetchPesananPageServer('pesanan', filters, { page: 1, resetCursors: true });
     },
     onQueryOperasionalServer: function (filters) {
-      this.runServerPesananQuery('operasional', filters);
+      this.fetchPesananPageServer('operasional', filters, { page: 1, resetCursors: true });
+    },
+    onNextPesananPage: function () {
+      if (
+        (this.currentPage !== 'pesanan' && this.currentPage !== 'operasional') ||
+        !this.hasMorePesanan ||
+        !this.pesananLastDoc ||
+        this.loadingPesananQuery
+      ) {
+        return;
+      }
+      var nextPage = this.pesananPage + 1;
+      var nextStack = this.pesananCursorStack.slice(0, nextPage - 1);
+      nextStack.push(this.pesananLastDoc);
+      this.pesananCursorStack = nextStack;
+      var filters =
+        this.currentPage === 'operasional'
+          ? this.operasionalServerFilters || { showCompleted: this.showCompletedInOperasional }
+          : this.pesananServerFilters || {};
+      this.fetchPesananPageServer(this.currentPage, filters, { page: nextPage });
+    },
+    onPrevPesananPage: function () {
+      if (
+        (this.currentPage !== 'pesanan' && this.currentPage !== 'operasional') ||
+        this.pesananPage <= 1 ||
+        this.loadingPesananQuery
+      ) {
+        return;
+      }
+      var prevPage = this.pesananPage - 1;
+      this.pesananCursorStack = this.pesananCursorStack.slice(0, prevPage);
+      var filters =
+        this.currentPage === 'operasional'
+          ? this.operasionalServerFilters || { showCompleted: this.showCompletedInOperasional }
+          : this.pesananServerFilters || {};
+      this.fetchPesananPageServer(this.currentPage, filters, { page: prevPage });
+    },
+    onChangePesananPageSize: function (nextSize) {
+      if (this.currentPage !== 'pesanan' && this.currentPage !== 'operasional') return;
+      this.pesananPageSize = this.normalizeServerPageSize(nextSize);
+      var filters =
+        this.currentPage === 'operasional'
+          ? this.operasionalServerFilters || { showCompleted: this.showCompletedInOperasional }
+          : this.pesananServerFilters || {};
+      this.fetchPesananPageServer(this.currentPage, filters, {
+        page: 1,
+        pageSize: this.pesananPageSize,
+        resetCursors: true
+      });
     },
     onRefreshOrders: function () {
       if (this.currentPage === 'pesanan') {
         this.refreshPesananStats();
         this.refreshStatusTabCounts('pesanan');
         this.refreshSidebarCounts(true);
-        if (this.pesananServerFilters) {
-          this.runServerPesananQuery('pesanan', this.pesananServerFilters);
-        }
+        this.fetchPesananPageServer('pesanan', this.pesananServerFilters || {}, {
+          page: this.pesananPage
+        });
       } else if (this.currentPage === 'operasional') {
         this.refreshPesananStats();
         this.refreshStatusTabCounts('operasional');
         this.refreshSidebarCounts(true);
-        if (this.operasionalServerFilters) {
-          this.runServerPesananQuery('operasional', this.operasionalServerFilters);
+        this.fetchPesananPageServer(
+          'operasional',
+          this.operasionalServerFilters || { showCompleted: this.showCompletedInOperasional },
+          { page: this.pesananPage }
+        );
+      }
+    },
+    fetchProdukPageServer: async function (filters, options) {
+      if (!this.user || !ZcpMasterService) return;
+      var raw = filters && typeof filters === 'object' ? filters : {};
+      var opts = options && typeof options === 'object' ? options : {};
+      var normalized = {
+        search: String(raw.search || '').trim(),
+        kategori: String(raw.kategori || '').trim()
+      };
+      this.produkServerFilters = normalized;
+
+      if (opts.resetCursors) {
+        this.produkPage = 1;
+        this.produkCursorStack = [null];
+        this.produkLastDoc = null;
+      }
+
+      var targetPageNum =
+        Number(opts.page) > 0 ? Math.floor(Number(opts.page)) : this.produkPage;
+      var pageSize =
+        Number(opts.pageSize) > 0
+          ? this.normalizeServerPageSize(opts.pageSize)
+          : this.normalizeServerPageSize(this.produkPageSize);
+      var startAfterDoc =
+        targetPageNum > 1 ? this.produkCursorStack[targetPageNum - 1] || null : null;
+
+      this.produkQuerySeq += 1;
+      var seq = this.produkQuerySeq;
+      this.loadingProdukQuery = true;
+      if (opts.initialLoad) {
+        this.loadingProduk = true;
+      }
+
+      try {
+        var res;
+        if (typeof ZcpMasterService.queryProdukPageServer === 'function') {
+          res = await ZcpMasterService.queryProdukPageServer(normalized, {
+            pageSize: pageSize,
+            startAfterDoc: startAfterDoc
+          });
+        } else {
+          var all = await ZcpMasterService.fetchProduk();
+          res = { items: all.slice(0, pageSize), hasMore: all.length > pageSize, lastDoc: null };
         }
+        if (
+          seq !== this.produkQuerySeq ||
+          (this.currentPage !== 'master-data' && this.currentPage !== 'manajemen-harga')
+        ) {
+          return;
+        }
+        var items = Array.isArray(res && res.items) ? res.items : [];
+        if (items.length === 0 && targetPageNum > 1) {
+          var fallbackPage = targetPageNum - 1;
+          this.produkCursorStack = this.produkCursorStack.slice(0, fallbackPage);
+          this.loadingProduk = false;
+          this.loadingProdukQuery = false;
+          this.fetchProdukPageServer(normalized, { page: fallbackPage });
+          return;
+        }
+        this.produkPageList = items;
+        this.hasMoreProduk = Boolean(res && res.hasMore);
+        this.produkLastDoc = (res && res.lastDoc) || null;
+        this.produkPage = targetPageNum;
+        this.produkPageSize = pageSize;
+        this.loadingProduk = false;
+        this.loadingProdukQuery = false;
+      } catch (err) {
+        if (seq !== this.produkQuerySeq) return;
+        this.loadingProduk = false;
+        this.loadingProdukQuery = false;
+        this.addToast({
+          type: 'error',
+          message: 'Gagal memuat Master Produk dari server: ' + ((err && err.message) || 'Terjadi kesalahan')
+        });
+      }
+    },
+    onQueryProdukServer: function (filters) {
+      var raw = filters && typeof filters === 'object' ? filters : {};
+      if (raw.pageSize) {
+        this.produkPageSize = this.normalizeServerPageSize(raw.pageSize);
+      }
+      this.fetchProdukPageServer(
+        { search: raw.search || '', kategori: raw.kategori || '' },
+        { page: 1, pageSize: this.produkPageSize, resetCursors: true }
+      );
+    },
+    onNextProdukPage: function () {
+      if (
+        (this.currentPage !== 'master-data' && this.currentPage !== 'manajemen-harga') ||
+        !this.hasMoreProduk ||
+        !this.produkLastDoc ||
+        this.loadingProdukQuery
+      ) {
+        return;
+      }
+      var nextPage = this.produkPage + 1;
+      var nextStack = this.produkCursorStack.slice(0, nextPage - 1);
+      nextStack.push(this.produkLastDoc);
+      this.produkCursorStack = nextStack;
+      this.fetchProdukPageServer(this.produkServerFilters, { page: nextPage });
+    },
+    onPrevProdukPage: function () {
+      if (
+        (this.currentPage !== 'master-data' && this.currentPage !== 'manajemen-harga') ||
+        this.produkPage <= 1 ||
+        this.loadingProdukQuery
+      ) {
+        return;
+      }
+      var prevPage = this.produkPage - 1;
+      this.produkCursorStack = this.produkCursorStack.slice(0, prevPage);
+      this.fetchProdukPageServer(this.produkServerFilters, { page: prevPage });
+    },
+    onChangeProdukPageSize: function (nextSize) {
+      if (this.currentPage !== 'master-data' && this.currentPage !== 'manajemen-harga') return;
+      this.produkPageSize = this.normalizeServerPageSize(nextSize);
+      this.fetchProdukPageServer(this.produkServerFilters, {
+        page: 1,
+        pageSize: this.produkPageSize,
+        resetCursors: true
+      });
+    },
+    onRefreshProdukPage: function () {
+      this.cacheTimestamps.produk = 0;
+      this.refreshMasterCounts();
+      this.refreshSidebarCounts(true);
+      if (this.currentPage === 'master-data' || this.currentPage === 'manajemen-harga') {
+        this.fetchProdukPageServer(this.produkServerFilters, { page: this.produkPage });
+      }
+    },
+    onNeedPesananForGroup: async function () {
+      if (!this.user || this.currentPage !== 'master-data' || this.masterGroupPesananLoaded) {
+        return;
+      }
+      this.masterGroupPesananLoaded = true;
+      try {
+        this.pesananList = await ZcpPesananService.fetchRecentPesanan(60);
+      } catch (err) {
+        this.masterGroupPesananLoaded = false;
       }
     },
     subscribeSablonList: function () {
@@ -2226,12 +2662,23 @@ export default {
       this.lastLogDoc = null;
       this.hasMoreLogs = false;
       this.hasMorePesanan = false;
+      this.pesananPage = 1;
+      this.pesananCursorStack = [null];
+      this.pesananLastDoc = null;
       this.hasMoreSablon = false;
       this.pesananQueryOptions = {};
       this.pesananServerFilters = null;
       this.operasionalServerFilters = null;
       this.loadingPesananQuery = false;
       this.pesananQuerySeq += 1;
+      this.produkPageList = [];
+      this.produkPage = 1;
+      this.produkCursorStack = [null];
+      this.produkLastDoc = null;
+      this.hasMoreProduk = false;
+      this.loadingProdukQuery = false;
+      this.produkQuerySeq += 1;
+      this.masterGroupPesananLoaded = false;
       this.loadingPesanan = false;
       this.loadingSablon = false;
       this.loadingBoronganRequests = false;
@@ -2253,6 +2700,35 @@ export default {
       }
       this.cleanupPageDataSubscriptions();
       this.produkList = [];
+      this.produkPageList = [];
+      this.produkPage = 1;
+      this.produkPageSize = 10;
+      this.produkCursorStack = [null];
+      this.produkLastDoc = null;
+      this.hasMoreProduk = false;
+      this.loadingProdukQuery = false;
+      this.produkServerFilters = { search: '', kategori: '' };
+      this.masterGroupPesananLoaded = false;
+      this.masterCounts = {
+        produkCount: null,
+        kategoriCount: null,
+        expedisiCount: null,
+        asalPesananCount: null,
+        statusShopeeCount: null,
+        groupSablonCount: null,
+        helperCount: null,
+        tugasHelperCount: null
+      };
+      this.pesananStats = {
+        totalPesanan: null,
+        activePesanan: null,
+        donePesanan: null,
+        totalPcs: null,
+        activePcs: null,
+        overduePesanan: null,
+        urgentPesanan: null,
+        unscheduledPesanan: null
+      };
       this.kategoriProdukList = [];
       this.expedisiList = [];
       this.asalPesananList = [];
@@ -2318,6 +2794,10 @@ export default {
         ZcpDriveService.setConfig(null);
       }
       this.shopeeOrdersForProfit = [];
+      this.shopeePricingConfig = Object.assign(
+        {},
+        (ZcpSettingsService && ZcpSettingsService.DEFAULT_SHOPEE_PRICING_CONFIG) || {}
+      );
       this.shopeeSyncState = null;
       this.loadingShopeeProfit = false;
       this.syncingShopee = false;

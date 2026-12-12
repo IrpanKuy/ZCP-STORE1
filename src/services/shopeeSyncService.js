@@ -2,6 +2,7 @@
  * Service Sinkronisasi Pesanan Shopee, Auto-Create Master/Template Sisi,
  * & Rekalkulasi Total Profit Otomatis.
  */
+import { ZcpFirebase } from '../firebase-config.js';
 import { ZcpActivityLogService } from './activityLogService.js';
 import { ZcpMasterService } from './masterService.js';
 import { ZcpPesananService } from './pesananService.js';
@@ -18,6 +19,9 @@ import {
   inferSidesFromVariantName,
   mapShopeeStatusLabel,
   normalizeExpedisiAlias,
+  normalizeVariantGroups,
+  getActiveSisiVariantGroup,
+  resolveOrderItemSidesFromMaster,
   normalizeTemplatesForMatching,
   matchMasterProduk,
   matchTemplateSisi,
@@ -90,14 +94,28 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       itemImageUrl ? [itemImageUrl] : [],
       itemImageUrl
     );
+    var initVariantGroups = normalizeVariantGroups([
+      {
+        id: 'vg_1',
+        name: 'Varian',
+        denganSisi: true,
+        options: [
+          {
+            label: preferredTplName,
+            imageUrl: itemImageUrl,
+            sisiList: initSides
+          }
+        ]
+      }
+    ]);
     var initTpl = {
       id: 'tpl_sp_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
       namaTemplate: preferredTplName,
       denganSisi: true,
       sisiList: initSides,
       imageUrl: itemImageUrl,
-      variantAttributes: {},
-      tierValues: rawTierValues,
+      variantAttributes: { Varian: preferredTplName },
+      tierValues: rawTierValues.length ? rawTierValues : [preferredTplName],
       modelSku: itemModelSku,
       price: itemPrice,
       stock: 0,
@@ -113,7 +131,7 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       imageUrl: initImages[0] || '',
       images: initImages,
       denganSisi: true,
-      variantGroups: [],
+      variantGroups: initVariantGroups,
       hppDefault: 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -128,7 +146,7 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       imageUrl: initImages[0] || '',
       images: initImages,
       denganSisi: true,
-      variantGroups: [],
+      variantGroups: initVariantGroups,
       hppDefault: 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -142,7 +160,14 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     return { produk: createdProd, template: initTpl };
   }
 
-  var prodDenganSisi = typeof produk.denganSisi === 'boolean' ? produk.denganSisi : true;
+  var prodVariantGroups = ZcpMasterService.normalizeVariantGroups(produk.variantGroups);
+  var activeSisiGroupInfo = getActiveSisiVariantGroup(prodVariantGroups);
+  var prodDenganSisi =
+    prodVariantGroups.length > 0
+      ? Boolean(activeSisiGroupInfo)
+      : typeof produk.denganSisi === 'boolean'
+        ? produk.denganSisi
+        : true;
   var prodImages = ZcpMasterService.normalizeImagesArray(produk.images, produk.imageUrl);
   var prodImageUrl = prodImages[0] || '';
   var prodImageDirty = false;
@@ -151,7 +176,6 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     prodImageUrl = prodImages[0] || '';
     prodImageDirty = Boolean(prodImageUrl);
   }
-  var prodVariantGroups = ZcpMasterService.normalizeVariantGroups(produk.variantGroups);
   var templates = normalizeTemplatesForMatching(produk);
   var matchedTpl = matchTemplateSisi(produk, item);
   var prodDirty = prodImageDirty;
@@ -162,7 +186,26 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
   }
 
   if (!matchedTpl) {
-    var newSides = prodDenganSisi ? inferSidesFromVariantName(preferredTplName) : [];
+    var draftAttrs = buildItemVariantAttributes(null, produk, item && item.model_name);
+    var resolvedFromGroup = resolveOrderItemSidesFromMaster(
+      {
+        produkId: produk.id,
+        namaProduk: produk.namaProduk,
+        shopeeItemId: itemId,
+        shopeeModelId: modelId,
+        shopeeModelName: item && item.model_name ? String(item.model_name).trim() : '',
+        namaTemplateSisi: preferredTplName,
+        variantAttributes: draftAttrs,
+        tierValues: rawTierValues,
+        namaSisi: []
+      },
+      [produk]
+    );
+    var newSides = prodDenganSisi
+      ? resolvedFromGroup.length
+        ? resolvedFromGroup
+        : inferSidesFromVariantName(preferredTplName)
+      : [];
     var safeTplName = preferredTplName;
     var existingNames = {};
     templates.forEach(function (t) {
@@ -174,10 +217,10 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     var newTpl = {
       id: 'tpl_sp_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
       namaTemplate: safeTplName,
-      denganSisi: prodDenganSisi,
+      denganSisi: Boolean(prodDenganSisi && newSides.length > 0),
       sisiList: newSides,
       imageUrl: itemImageUrl || prodImageUrl,
-      variantAttributes: buildItemVariantAttributes(null, produk, item && item.model_name),
+      variantAttributes: draftAttrs,
       tierValues: rawTierValues,
       modelSku: itemModelSku,
       price: itemPrice,
@@ -190,7 +233,7 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     var candidateTpls = templates.concat([newTpl]);
     var candidateSides = prodDenganSisi ? flattenTemplateSides(candidateTpls) : [];
 
-    if (candidateTpls.length <= 200 && candidateSides.length <= 200) {
+    if (candidateTpls.length <= 500 && candidateSides.length <= 500) {
       await ZcpMasterService.updateProduk(produk.id, {
         namaProduk: produk.namaProduk,
         kategoriId: produk.kategoriId || '',
@@ -219,14 +262,28 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
     var overflowImages = prodImages.length
       ? prodImages
       : ZcpMasterService.normalizeImagesArray(itemImageUrl ? [itemImageUrl] : [], itemImageUrl);
+    var overflowVariantGroups = normalizeVariantGroups([
+      {
+        id: 'vg_1',
+        name: 'Varian',
+        denganSisi: Boolean(prodDenganSisi && newSides.length > 0),
+        options: [
+          {
+            label: safeTplName,
+            imageUrl: itemImageUrl || prodImageUrl,
+            sisiList: newSides
+          }
+        ]
+      }
+    ]);
     var overflowRef = await ZcpMasterService.addProduk({
       namaProduk: overflowName,
       kategoriId: produk.kategoriId || '',
       namaKategori: produk.namaKategori || '',
       imageUrl: overflowImages[0] || '',
       images: overflowImages,
-      denganSisi: prodDenganSisi,
-      variantGroups: [],
+      denganSisi: Boolean(prodDenganSisi && newSides.length > 0),
+      variantGroups: overflowVariantGroups,
       hppDefault: Number(produk.hppDefault) || 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -240,8 +297,8 @@ async function resolveOrCreateMasterProdukAndTemplate(item, masterCache, stats) 
       namaKategori: produk.namaKategori || '',
       imageUrl: overflowImages[0] || '',
       images: overflowImages,
-      denganSisi: prodDenganSisi,
-      variantGroups: [],
+      denganSisi: Boolean(prodDenganSisi && newSides.length > 0),
+      variantGroups: overflowVariantGroups,
       hppDefault: Number(produk.hppDefault) || 0,
       shopeeItemIds: itemId ? [itemId] : [],
       shopeeKeywords: [],
@@ -347,33 +404,98 @@ async function runClientFallbackSync(options) {
       ? Boolean(opts.autoSetDeadlineFromShipByDate)
       : Boolean(cfg.autoSetDeadlineFromShipByDate);
   var daysBack = Math.min(15, Math.max(1, Number(opts.daysBack || cfg.syncDaysBack) || 7));
-  var targetStatuses =
-    Array.isArray(opts.orderStatuses) && opts.orderStatuses.length
-      ? opts.orderStatuses
-          .map(function (st) {
-            return String(st || '').toUpperCase().trim();
-          })
-          .filter(Boolean)
-      : DEFAULT_ORDER_STATUSES.slice();
+  // Req #1: Pesanan baru HANYA ditarik dari status Perlu Dikirim (READY_TO_SHIP & PROCESSED)
+  var targetStatuses = DEFAULT_ORDER_STATUSES.slice();
 
   var nowSec = Math.floor(Date.now() / 1000);
+  var sourceStr = String(opts.source || 'web_fallback');
+  var useAllTime =
+    opts.allTime !== undefined
+      ? Boolean(opts.allTime)
+      : Boolean(opts.fullSync || sourceStr !== 'auto_poll' || !syncState.lastSyncTimeSec);
   var timeFrom =
-    !opts.fullSync && !opts.daysBack && syncState.lastSyncTimeSec > 0
+    !useAllTime && !opts.fullSync && !opts.daysBack && syncState.lastSyncTimeSec > 0
       ? Math.max(nowSec - 15 * 24 * 60 * 60 + 60, syncState.lastSyncTimeSec - 300)
       : nowSec - daysBack * 24 * 60 * 60;
 
+  // Req #1: Ambil daftar pesanan Shopee yang masih terlacak READY_TO_SHIP / PROCESSED di Firestore
+  var trackedPendingOrders = [];
+  try {
+    trackedPendingOrders = await ZcpPesananService.findTrackedPendingShopeeOrders(300);
+  } catch (trackErr) {
+    trackedPendingOrders = [];
+  }
+  var trackedBySn = {};
+  var trackedSns = [];
+  for (var trIdx = 0; trIdx < trackedPendingOrders.length; trIdx++) {
+    var trOrd = trackedPendingOrders[trIdx];
+    var trSn = trOrd && trOrd.shopeeOrderSn ? String(trOrd.shopeeOrderSn).trim() : '';
+    if (trSn && !trackedBySn[trSn]) {
+      trackedBySn[trSn] = trOrd;
+      trackedSns.push(trSn);
+    }
+  }
+
   var fetched = await ZcpShopeeGatewayService.fetchOrdersWithEscrow({
-    timeRangeField: 'update_time',
+    allTime: useAllTime,
+    maxLookbackDays: opts.maxLookbackDays,
+    timeRangeField: useAllTime ? 'create_time' : 'update_time',
     timeFrom: timeFrom,
     timeTo: nowSec,
-    pageSize: 50,
-    maxPages: 5,
+    pageSize: useAllTime ? 100 : 50,
+    maxPages: useAllTime ? 20 : 5,
     orderStatuses: targetStatuses,
+    trackedOrderSns: trackedSns,
     includeEscrow: true
   });
 
   var orders = Array.isArray(fetched && fetched.orders) ? fetched.orders : [];
-  var escrowMap = (fetched && fetched.escrowMap) || {};
+  var escrowMap = Object.assign({}, (fetched && fetched.escrowMap) || {});
+  var trackedFetchedOrders = Array.isArray(fetched && fetched.trackedOrders)
+    ? fetched.trackedOrders
+    : [];
+
+  var latestBySn = {};
+  for (var li = 0; li < orders.length; li++) {
+    var o1 = orders[li];
+    if (o1 && o1.order_sn) {
+      latestBySn[String(o1.order_sn).trim()] = o1;
+    }
+  }
+  for (var ti = 0; ti < trackedFetchedOrders.length; ti++) {
+    var o2 = trackedFetchedOrders[ti];
+    if (o2 && o2.order_sn) {
+      latestBySn[String(o2.order_sn).trim()] = o2;
+    }
+  }
+
+  // Fallback untuk deployment GAS yang mengembalikan tracked via orderSnList terpisah
+  var missingTrackedSns = trackedSns.filter(function (sn) {
+    return !latestBySn[sn];
+  });
+  if (missingTrackedSns.length > 0 && !trackedFetchedOrders.length) {
+    try {
+      var trackedExtra = await ZcpShopeeGatewayService.fetchOrdersWithEscrow({
+        orderSnList: missingTrackedSns,
+        includeEscrow: true
+      });
+      var extraOrders = Array.isArray(trackedExtra && trackedExtra.orders)
+        ? trackedExtra.orders
+        : [];
+      for (var ei = 0; ei < extraOrders.length; ei++) {
+        var eo = extraOrders[ei];
+        if (eo && eo.order_sn) {
+          latestBySn[String(eo.order_sn).trim()] = eo;
+        }
+      }
+      if (trackedExtra && trackedExtra.escrowMap) {
+        escrowMap = Object.assign(escrowMap, trackedExtra.escrowMap);
+      }
+    } catch (extraTrackErr) {
+      // Abaikan jika gagal mengambil update tracked tambahan; lanjutkan pesanan baru
+    }
+  }
+
   var stats = {
     createdCount: 0,
     updatedCount: 0,
@@ -384,20 +506,24 @@ async function runClientFallbackSync(options) {
     syncedAt: new Date().toISOString()
   };
 
-  if (orders.length === 0) {
-    var isManualSync =
-      String(opts.source || '').indexOf('manual') !== -1 || Boolean(opts.fullSync);
-    var lastSyncSec = Number(syncState && syncState.lastSyncTimeSec) || 0;
-    if (isManualSync || nowSec - lastSyncSec >= 600) {
-      await ZcpSettingsService.updateShopeeSyncState({
-        lastSyncTimeSec: (fetched && fetched.serverTimeSec) || nowSec,
-        lastSyncAt: new Date().toISOString(),
-        lastSyncSummary: 'Selesai: 0 baru, 0 dilewati',
-        lastError: '',
-        lastSyncSource: String(opts.source || 'web_fallback')
+  // Identifikasi pesanan terlacak yang status Shopee-nya berubah (mis. READY_TO_SHIP -> PROCESSED / SHIPPED / COMPLETED / CANCELLED)
+  var trackedStatusUpdates = [];
+  for (var tsIdx = 0; tsIdx < trackedSns.length; tsIdx++) {
+    var tSn = trackedSns[tsIdx];
+    var existingTracked = trackedBySn[tSn];
+    var latestTracked = latestBySn[tSn];
+    if (!existingTracked || !latestTracked) continue;
+    var nextCode = String(latestTracked.order_status || '').toUpperCase().trim();
+    var prevCode = String(existingTracked.shopeeOrderStatus || '').toUpperCase().trim();
+    var nextLabel = mapShopeeStatusLabel(nextCode);
+    var prevLabel = String(existingTracked.namaStatusShopee || '').trim();
+    if (nextCode && (nextCode !== prevCode || nextLabel !== prevLabel)) {
+      trackedStatusUpdates.push({
+        existing: existingTracked,
+        latestOrder: latestTracked,
+        nextCode: nextCode
       });
     }
-    return stats;
   }
 
   var orderSns = orders
@@ -406,7 +532,9 @@ async function runClientFallbackSync(options) {
     })
     .filter(Boolean);
 
-  var existingMap = await ZcpPesananService.findPesananByShopeeSns(orderSns);
+  var existingMap = orderSns.length
+    ? await ZcpPesananService.findPesananByShopeeSns(orderSns)
+    : {};
 
   var allowedStatusMap = {};
   targetStatuses.forEach(function (st) {
@@ -428,7 +556,6 @@ async function runClientFallbackSync(options) {
       continue;
     }
 
-    // NEVER update existing orders — skip immediately
     if (existingMap[candSn]) {
       stats.skippedCount += 1;
       continue;
@@ -437,34 +564,86 @@ async function runClientFallbackSync(options) {
     newOrders.push(candidate);
   }
 
-  // Quota optimization: skip loading master_* collections completely if all fetched orders already exist
-  if (newOrders.length === 0) {
-    var skippedSummary = 'Selesai: 0 baru, ' + stats.skippedCount + ' dilewati';
-    await ZcpSettingsService.updateShopeeSyncState({
-      lastSyncTimeSec: (fetched && fetched.serverTimeSec) || nowSec,
-      lastSyncAt: new Date().toISOString(),
-      lastSyncSummary: skippedSummary,
-      lastError: '',
-      lastSyncSource: String(opts.source || 'web_fallback')
-    });
+  // Quota optimization: skip loading master_* collections completely if 0 new orders AND 0 tracked status updates
+  if (newOrders.length === 0 && trackedStatusUpdates.length === 0) {
+    var isManualSync =
+      String(opts.source || '').indexOf('manual') !== -1 || Boolean(opts.fullSync);
+    var lastSyncSec = Number(syncState && syncState.lastSyncTimeSec) || 0;
+    if (orders.length > 0 || isManualSync || nowSec - lastSyncSec >= 600) {
+      var skippedSummary =
+        'Selesai: 0 baru, 0 diperbarui, ' + stats.skippedCount + ' dilewati';
+      await ZcpSettingsService.updateShopeeSyncState({
+        lastSyncTimeSec: (fetched && fetched.serverTimeSec) || nowSec,
+        lastSyncAt: new Date().toISOString(),
+        lastSyncSummary: skippedSummary,
+        lastError: '',
+        lastSyncSource: String(opts.source || 'web_fallback')
+      });
+    }
     return stats;
   }
 
-  var loadedMasters = await Promise.all([
-    ZcpMasterService.fetchProduk(),
-    ZcpMasterService.fetchExpedisi(),
-    ZcpMasterService.fetchAsalPesanan(),
-    ZcpMasterService.fetchStatusShopee()
-  ]);
-
   var masterCache = {
-    produkList: loadedMasters[0],
-    expedisiList: loadedMasters[1],
-    asalList: loadedMasters[2],
-    statusShopeeList: loadedMasters[3]
+    produkList: [],
+    expedisiList: [],
+    asalList: [],
+    statusShopeeList: []
   };
 
-  var asalShopee = await resolveOrCreateAsalShopee(masterCache, stats);
+  if (newOrders.length > 0) {
+    var loadedMasters = await Promise.all([
+      ZcpMasterService.fetchProduk(),
+      ZcpMasterService.fetchExpedisi(),
+      ZcpMasterService.fetchAsalPesanan(),
+      ZcpMasterService.fetchStatusShopee()
+    ]);
+    masterCache.produkList = loadedMasters[0];
+    masterCache.expedisiList = loadedMasters[1];
+    masterCache.asalList = loadedMasters[2];
+    masterCache.statusShopeeList = loadedMasters[3];
+  } else {
+    // Hanya butuh master_status_shopee untuk memperbarui status Shopee pesanan terlacak
+    masterCache.statusShopeeList = await ZcpMasterService.fetchStatusShopee();
+  }
+
+  // Req #1 & #2: Perbarui HANYA field status Shopee & finansial pada pesanan terlacak (JANGAN sentuh statusSelesai / kontribusi)
+  for (var uIdx = 0; uIdx < trackedStatusUpdates.length; uIdx++) {
+    var upd = trackedStatusUpdates[uIdx];
+    var exOrd = upd.existing;
+    var latOrd = upd.latestOrder;
+    var latSn = String(exOrd.shopeeOrderSn || '').trim();
+    var latCode = upd.nextCode;
+    var updStatusMaster = await resolveOrCreateStatusShopee(latCode, masterCache, stats);
+
+    var patch = {
+      statusShopeeId: updStatusMaster.id,
+      namaStatusShopee: updStatusMaster.namaStatus,
+      shopeeOrderStatus: latCode,
+      shopeeUpdateTime: Number(latOrd.update_time) || exOrd.shopeeUpdateTime || nowSec,
+      shopeeSyncedAt: ZcpFirebase.serverTimestamp()
+    };
+
+    var updEscrow = escrowMap[latSn] || null;
+    if (latCode === 'CANCELLED' || updEscrow) {
+      var prevBiaya =
+        exOrd.profitSummary && typeof exOrd.profitSummary.biayaTambahan === 'number'
+          ? exOrd.profitSummary.biayaTambahan
+          : 0;
+      var updCalc = calculateShopeeFinancialAndProfit(
+        latOrd,
+        updEscrow,
+        exOrd.produkItems || [],
+        prevBiaya
+      );
+      patch.shopeeFinancial = updCalc.shopeeFinancial;
+      patch.profitSummary = updCalc.profitSummary;
+    }
+
+    await ZcpPesananService.updatePesananShopeeFields(exOrd.id, patch);
+    stats.updatedCount += 1;
+  }
+
+  var asalShopee = newOrders.length > 0 ? await resolveOrCreateAsalShopee(masterCache, stats) : null;
 
   for (var j = 0; j < newOrders.length; j++) {
     var order = newOrders[j];
@@ -526,6 +705,21 @@ async function runClientFallbackSync(options) {
         )
       );
       var totalHargaItem = hargaSatuan * qty;
+      var resolvedSides = resolveOrderItemSidesFromMaster(
+        {
+          produkId: prod.id,
+          namaProduk: prod.namaProduk,
+          templateSisiId: tpl.id,
+          namaTemplateSisi: tpl.namaTemplate,
+          variantAttributes: itemVariantAttributes,
+          tierValues: itemTierValues,
+          shopeeItemId: rItem.item_id ? String(rItem.item_id) : '',
+          shopeeModelId: rItem.model_id ? String(rItem.model_id) : '',
+          shopeeModelName: itemModelName,
+          namaSisi: tpl.sisiList.slice()
+        },
+        [prod]
+      );
 
       cleanItems.push({
         itemId: 'item_' + (m + 1),
@@ -536,8 +730,8 @@ async function runClientFallbackSync(options) {
         namaKategori: prod.namaKategori || '',
         templateSisiId: tpl.id,
         namaTemplateSisi: tpl.namaTemplate,
-        denganSisi: Boolean(tpl.denganSisi !== false && tpl.sisiList.length > 0),
-        namaSisi: tpl.sisiList.slice(),
+        denganSisi: resolvedSides.length > 0,
+        namaSisi: resolvedSides,
         sisiGroupings: [],
         jumlahProduk: qty,
         hppPerPcs: hppVal,
@@ -622,6 +816,8 @@ async function runClientFallbackSync(options) {
     'Selesai: ' +
     stats.createdCount +
     ' baru, ' +
+    stats.updatedCount +
+    ' diperbarui, ' +
     stats.skippedCount +
     ' dilewati' +
     (stats.mastersCreated || stats.templatesCreated
@@ -650,6 +846,8 @@ export const ZcpShopeeSyncService = {
   inferSidesFromVariantName: inferSidesFromVariantName,
   mapShopeeStatusLabel: mapShopeeStatusLabel,
   normalizeExpedisiAlias: normalizeExpedisiAlias,
+  normalizeVariantGroups: normalizeVariantGroups,
+  resolveOrderItemSidesFromMaster: resolveOrderItemSidesFromMaster,
   matchMasterProduk: matchMasterProduk,
   matchTemplateSisi: matchTemplateSisi,
   calculateShopeeFinancialAndProfit: calculateShopeeFinancialAndProfit,
@@ -661,17 +859,20 @@ export const ZcpShopeeSyncService = {
       return activeSyncPromise;
     }
     var opts = options || {};
-    var targetStatuses =
-      Array.isArray(opts.orderStatuses) && opts.orderStatuses.length
-        ? opts.orderStatuses
-        : DEFAULT_ORDER_STATUSES.slice();
+    var targetStatuses = DEFAULT_ORDER_STATUSES.slice();
     activeSyncPromise = (async function () {
       var res = null;
       try {
         if (opts.preferServerSync !== false) {
           try {
+            var useAllTimeSync =
+              opts.allTime !== undefined
+                ? Boolean(opts.allTime)
+                : Boolean(opts.fullSync || opts.source !== 'auto_poll');
             res = await ZcpShopeeGatewayService.syncNowOnServer({
               source: opts.source || 'web_manual',
+              allTime: useAllTimeSync,
+              maxLookbackDays: opts.maxLookbackDays,
               fullSync: Boolean(opts.fullSync),
               daysBack: opts.daysBack,
               orderStatuses: targetStatuses,
@@ -696,6 +897,8 @@ export const ZcpShopeeSyncService = {
             details:
               'Baru: ' +
               (res.createdCount || 0) +
+              ', Diperbarui: ' +
+              (res.updatedCount || 0) +
               ', Dilewati: ' +
               (res.skippedCount || 0) +
               ', Master baru: ' +

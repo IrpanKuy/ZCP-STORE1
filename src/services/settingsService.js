@@ -3,6 +3,10 @@
  */
 import { ZcpFirebase, GAS_URL } from '../firebase-config.js';
 import { ZcpActivityLogService } from './activityLogService.js';
+import {
+  DEFAULT_PRICING_CONFIG,
+  normalizePricingConfig
+} from './pricingCalculatorUtils.js';
 
 var SETTINGS_COLLECTION = 'app_settings';
 var GENERAL_DOC_ID = 'general';
@@ -10,6 +14,7 @@ var AI_CONFIG_DOC_ID = 'ai_config';
 var DRIVE_CONFIG_DOC_ID = 'drive_config';
 var SHOPEE_CONFIG_DOC_ID = 'shopee_config';
 var SHOPEE_SYNC_STATE_DOC_ID = 'shopee_sync_state';
+var SHOPEE_PRICING_CONFIG_DOC_ID = 'shopee_pricing_config';
 var DEFAULT_GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 var DEFAULT_DRIVE_ROOT_FOLDER = 'ZCP_STORE_FILES';
@@ -61,6 +66,7 @@ export const ZcpSettingsService = {
   DEFAULT_GEMINI_URL: DEFAULT_GEMINI_URL,
   DEFAULT_DRIVE_ROOT_FOLDER: DEFAULT_DRIVE_ROOT_FOLDER,
   DEFAULT_SHOPEE_CONFIG: Object.assign({}, DEFAULT_SHOPEE_CONFIG),
+  DEFAULT_SHOPEE_PRICING_CONFIG: Object.assign({}, DEFAULT_PRICING_CONFIG),
   normalizePageSize: normalizePageSize,
   normalizeShowCompletedInOperasional: normalizeShowCompletedInOperasional,
   extractDriveFolderId: extractDriveFolderId,
@@ -422,6 +428,54 @@ export const ZcpSettingsService = {
       .collection(SETTINGS_COLLECTION)
       .doc(SHOPEE_SYNC_STATE_DOC_ID)
       .set(data, { merge: true });
+  },
+
+  fetchShopeePricingConfig: async function () {
+    var db = getDbOrThrow();
+    var doc = await db.collection(SETTINGS_COLLECTION).doc(SHOPEE_PRICING_CONFIG_DOC_ID).get();
+    var data = doc.exists ? doc.data() || {} : {};
+    return normalizePricingConfig(data, DEFAULT_PRICING_CONFIG);
+  },
+
+  updateShopeePricingConfig: async function (payload) {
+    var db = getDbOrThrow();
+    var clean = normalizePricingConfig(payload, DEFAULT_PRICING_CONFIG);
+    var actor =
+      (ZcpActivityLogService && ZcpActivityLogService.getCurrentActor()) || {};
+    if (actor.role && actor.role !== 'superadmin') {
+      throw new Error('Hanya Superadmin yang dapat mengubah Profil Tarif Potongan Shopee Global.');
+    }
+
+    await db
+      .collection(SETTINGS_COLLECTION)
+      .doc(SHOPEE_PRICING_CONFIG_DOC_ID)
+      .set(
+        Object.assign({}, clean, {
+          updatedByUid: actor.uid || '',
+          updatedByName: actor.nama || actor.email || 'Superadmin',
+          updatedAt: ZcpFirebase.serverTimestamp()
+        }),
+        { merge: true }
+      );
+
+    if (ZcpActivityLogService) {
+      await ZcpActivityLogService.logActivity({
+        action: 'UPDATE',
+        module: 'Manajemen Harga',
+        targetName: 'Profil Tarif Potongan Shopee Global',
+        details:
+          'Admin ' +
+          clean.adminFeePercent +
+          '% • GOX ' +
+          (clean.goxEnabled ? clean.goxPercent + '% (cap Rp ' + clean.goxCapRp.toLocaleString('id-ID') + ')' : 'OFF') +
+          ' • Promo XTRA ' +
+          (clean.promoXtraEnabled ? clean.promoXtraPercent + '% (cap Rp ' + clean.promoXtraCapRp.toLocaleString('id-ID') + ')' : 'OFF') +
+          ' • Proses Rp ' +
+          clean.fixedFeeRp.toLocaleString('id-ID')
+      });
+    }
+
+    return clean;
   }
 };
 

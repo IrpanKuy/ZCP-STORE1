@@ -163,12 +163,18 @@ service cloud.firestore {
       allow read, create, update, delete: if isSuperAdmin();
     }
 
+    // Profil Tarif Potongan Shopee untuk Manajemen Harga (hanya Superadmin)
+    match /app_settings/shopee_pricing_config {
+      allow read, create, update, delete: if isSuperAdmin();
+    }
+
     // Koleksi Pengaturan Aplikasi umum (hanya Superadmin yang boleh mengubah)
     match /app_settings/{settingId} {
       allow read: if settingId != 'ai_config'
         && settingId != 'drive_config'
         && settingId != 'shopee_config'
         && settingId != 'shopee_sync_state'
+        && settingId != 'shopee_pricing_config'
         && isActiveUser();
       allow create, update, delete: if isSuperAdmin();
     }
@@ -188,13 +194,13 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.namaProduk)
         && request.resource.data.namaSisi is list
         && request.resource.data.namaSisi.size() >= 0
-        && request.resource.data.namaSisi.size() <= 200
+        && request.resource.data.namaSisi.size() <= 500
         && (
           !('templateSisi' in request.resource.data)
           || (
             request.resource.data.templateSisi is list
             && request.resource.data.templateSisi.size() >= 0
-            && request.resource.data.templateSisi.size() <= 200
+            && request.resource.data.templateSisi.size() <= 500
           )
         );
     }

@@ -3,7 +3,7 @@
   <div class="panel-toolbar">
     <div class="panel-heading">
       <h2>Master Data Produk</h2>
-      <p>Atur daftar produk, foto galeri, variasi ala Shopee, HPP, dan template sisi sablon.</p>
+      <p>Atur daftar produk, foto galeri, Nama Variant &amp; Child Variants, HPP, dan sisi sablon per grup.</p>
     </div>
 
     <div class="panel-actions">
@@ -15,24 +15,36 @@
           class="form-control"
           placeholder="Cari produk, kategori, varian..."
           aria-label="Cari produk"
+          @input="onSearchInput"
+          @keydown.enter.prevent="emitServerQueryNow"
         />
         <button
           v-if="searchQuery"
           type="button"
           class="input-action-btn"
           aria-label="Hapus pencarian"
-          @click="searchQuery = ''"
+          @click="clearSearch"
         >
           <span class="material-symbols-rounded" style="font-size: 18px;">close</span>
         </button>
       </div>
 
-      <select v-model="kategoriFilter" class="filter-select" aria-label="Filter kategori produk">
+      <select
+        v-model="kategoriFilter"
+        class="filter-select"
+        aria-label="Filter kategori produk"
+        @change="onKategoriChange"
+      >
         <option value="">Semua Kategori</option>
         <option v-for="kName in kategoriFilterOptions" :key="kName" :value="kName">
           {{ kName }}
         </option>
       </select>
+
+      <span v-if="searching" class="shopee-server-indicator" role="status">
+        <span class="spinner spinner-sm"></span>
+        <span>Memuat...</span>
+      </span>
 
       <button
         v-if="userRole === 'superadmin'"
@@ -88,12 +100,12 @@
     </button>
   </div>
 
-  <div v-if="loading" class="empty-state">
+  <div v-if="loading && !displayedList.length" class="empty-state">
     <div class="spinner spinner-lg" style="margin-bottom: 12px;"></div>
     <p>Memuat data produk...</p>
   </div>
 
-  <div v-else-if="!filteredList.length" class="empty-state">
+  <div v-else-if="!displayedList.length" class="empty-state">
     <div class="empty-state-icon">
       <span class="material-symbols-rounded">checkroom</span>
     </div>
@@ -102,7 +114,7 @@
       {{
         (searchQuery || kategoriFilter)
           ? 'Coba kata kunci pencarian lain atau bersihkan filter.'
-          : 'Tambahkan produk pertama (misalnya Kaos, Payung, Hoodie) beserta variasi dan template sisinya.'
+          : 'Tambahkan produk pertama (misalnya Kaos, Payung, Hoodie) beserta Nama Variant, Child Variants, dan sisi sablonnya.'
       }}
     </p>
     <button
@@ -114,28 +126,37 @@
       <span class="material-symbols-rounded" style="font-size: 19px;">add</span>
       <span>Tambah Produk Pertama</span>
     </button>
+    <button
+      v-else
+      type="button"
+      class="btn btn-secondary btn-sm"
+      @click="resetFilters"
+    >
+      <span class="material-symbols-rounded" style="font-size: 17px;">filter_alt_off</span>
+      <span>Reset Filter</span>
+    </button>
   </div>
 
-  <div v-else class="table-container">
+  <div v-else class="table-container" :style="searching ? 'opacity: 0.65; transition: opacity 0.15s;' : ''">
     <table class="data-table responsive-table">
       <thead>
         <tr>
           <th class="col-no">No</th>
-          <th>Nama Produk</th>
+          <th>Nama Produk &amp; Nama Variant</th>
           <th>Kategori</th>
           <th>HPP Default</th>
-          <th>Varian &amp; Sisi</th>
-          <th>Jumlah Varian</th>
+          <th>Detail Varian &amp; Sisi</th>
+          <th>Kombinasi</th>
           <th>Dibuat</th>
           <th class="col-actions">Aksi</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(item, index) in paginatedList" :key="item.id">
+        <tr v-for="(item, index) in displayedList" :key="item.id">
           <td class="col-no" data-label="No">
-            {{ (localPageSize === 'all' ? 0 : (currentPage - 1) * Number(localPageSize)) + index + 1 }}
+            {{ getRowNumber(index) }}
           </td>
-          <td data-label="Nama Produk">
+          <td data-label="Nama Produk &amp; Nama Variant">
             <div class="item-title-cell">
               <div class="produk-thumb-wrap">
                 <img
@@ -169,23 +190,25 @@
                   </span>
                   <span
                     class="status-badge"
-                    :class="item.denganSisi !== false ? 'done' : 'neutral'"
+                    :class="hasActiveSisi(item) ? 'done' : 'neutral'"
                     style="font-size: 10.5px; padding: 1px 7px;"
                   >
-                    {{ item.denganSisi !== false ? 'Dengan Sisi' : 'Tanpa Sisi' }}
+                    {{ getProductSisiStatusLabel(item) }}
                   </span>
                 </div>
                 <div
-                  v-if="item.variantGroups && item.variantGroups.length"
+                  v-if="getNormalizedVariantGroups(item).length"
                   class="chips-wrap"
                   style="margin-top: 4px;"
                 >
                   <span
-                    v-for="vg in item.variantGroups"
-                    :key="vg.name"
+                    v-for="vg in getNormalizedVariantGroups(item)"
+                    :key="vg.id || vg.name"
                     class="variant-group-badge"
+                    :style="vg.denganSisi ? 'border-color: var(--accent-success); background: var(--accent-success-soft); color: var(--accent-success);' : ''"
                   >
-                    {{ vg.name }} ({{ normalizeGroupOptions(vg.options).length }})
+                    <span>{{ vg.name }} ({{ vg.options.length }})</span>
+                    <span v-if="vg.denganSisi" style="font-weight: 700; margin-left: 3px;">&bull; Dengan Sisi</span>
                   </span>
                 </div>
               </div>
@@ -204,7 +227,7 @@
             </span>
             <span v-else style="color: var(--text-muted); font-size: 12.5px;">Belum diisi</span>
           </td>
-          <td data-label="Varian & Sisi">
+          <td data-label="Detail Varian &amp; Sisi">
             <button
               type="button"
               class="btn btn-secondary btn-sm"
@@ -214,8 +237,8 @@
               <span>Lihat Detail ({{ getNormalizedTemplates(item).length }})</span>
             </button>
           </td>
-          <td data-label="Jumlah Varian">
-            <span class="badge-count">{{ getNormalizedTemplates(item).length }} varian</span>
+          <td data-label="Kombinasi">
+            <span class="badge-count">{{ getNormalizedTemplates(item).length }} kombinasi</span>
           </td>
           <td data-label="Dibuat">{{ formatDate(item.createdAt) }}</td>
           <td class="col-actions" data-label="Aksi">
@@ -243,8 +266,71 @@
     </table>
   </div>
 
+  <!-- Server-Side Cursor Pagination Bar (Req #6) -->
+  <div
+    v-if="isServerPaginated && !loading && (displayedList.length > 0 || serverPage > 1)"
+    class="server-pagination-bar"
+  >
+    <div class="server-pagination-info">
+      <template v-if="displayedList.length > 0">
+        Menampilkan <strong>{{ serverRangeStart }}-{{ serverRangeEnd }}</strong>
+        <template v-if="!searchQuery.trim() && !kategoriFilter && effectiveServerTotal !== null">
+          dari <strong>{{ effectiveServerTotal }}</strong> produk
+        </template>
+        <template v-else>
+          produk pada halaman ini
+        </template>
+      </template>
+      <template v-else>
+        Halaman {{ serverPage }} kosong
+      </template>
+    </div>
+
+    <div class="server-pagination-controls">
+      <label class="server-pagination-size">
+        <span>Tampilkan:</span>
+        <select
+          class="filter-select pagination-select"
+          :value="String(serverPageSize)"
+          :disabled="loading || searching"
+          aria-label="Jumlah produk per halaman"
+          @change="onServerPageSizeChange"
+        >
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+        </select>
+      </label>
+
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        :disabled="!canGoPrev || loading || searching"
+        @click="$emit('prev-page')"
+      >
+        <span class="material-symbols-rounded" style="font-size: 17px;">chevron_left</span>
+        <span>Sebelumnya</span>
+      </button>
+
+      <span class="server-pagination-page-pill">
+        Halaman {{ serverPage }}
+      </span>
+
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        :disabled="!canGoNext || loading || searching"
+        @click="$emit('next-page')"
+      >
+        <span>Berikutnya</span>
+        <span class="material-symbols-rounded" style="font-size: 17px;">chevron_right</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Fallback Client Pagination (hanya jika pageInfo tidak dikirim) -->
   <table-pagination
-    v-if="!loading && filteredList.length"
+    v-else-if="!isServerPaginated && !loading && filteredList.length"
     :total-items="filteredList.length"
     :current-page="currentPage"
     :page-size="localPageSize"
@@ -252,7 +338,9 @@
     @update:page-size="localPageSize = $event"
   ></table-pagination>
 
-  <!-- Modal Detail Lengkap Produk, Galeri Foto, Variasi & Sisi -->
+  <!-- =====================================================
+       MODAL DETAIL LENGKAP PRODUK, GALERI, NAMA VARIANT & KOMBINASI
+       ===================================================== -->
   <div
     v-if="detailModalOpen && detailProduk"
     class="modal-overlay"
@@ -275,9 +363,9 @@
             <h3 class="modal-title">Detail Produk — {{ detailProduk.namaProduk }}</h3>
             <div class="form-hint">
               <span v-if="resolveKategoriName(detailProduk)">Kategori: {{ resolveKategoriName(detailProduk) }} &bull; </span>
-              {{ detailProduk.denganSisi !== false ? 'Dengan Sisi' : 'Tanpa Sisi' }} &bull;
+              {{ getProductSisiStatusLabel(detailProduk) }} &bull;
               HPP Default: {{ detailProduk.hppDefault > 0 ? formatRupiah(detailProduk.hppDefault) : 'Belum diisi' }} &bull;
-              {{ getNormalizedTemplates(detailProduk).length }} varian terdaftar
+              {{ getNormalizedTemplates(detailProduk).length }} kombinasi terdaftar
             </div>
           </div>
         </div>
@@ -317,26 +405,42 @@
           </div>
         </div>
 
-        <!-- Group Variasi & Foto Pilihan -->
+        <!-- Struktur Nama Variant & Child Variants (beserta badge Dengan Sisi & child sisiList) -->
         <div
-          v-if="detailProduk.variantGroups && detailProduk.variantGroups.length"
-          style="margin-bottom: 16px;"
+          v-if="getNormalizedVariantGroups(detailProduk).length"
+          style="margin-bottom: 18px;"
         >
-          <div class="form-hint" style="margin-bottom: 6px; font-weight: 600;">
-            Variasi Produk:
+          <div class="form-hint" style="margin-bottom: 8px; font-weight: 600;">
+            Struktur Nama Variant &amp; Child Variants ({{ getNormalizedVariantGroups(detailProduk).length }} grup):
           </div>
-          <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
             <div
-              v-for="vg in detailProduk.variantGroups"
-              :key="vg.name"
-              class="detail-var-group-row"
+              v-for="vg in getNormalizedVariantGroups(detailProduk)"
+              :key="vg.id || vg.name"
+              class="vg-card"
+              :class="{ 'is-sisi-active': vg.denganSisi }"
+              style="padding: 12px;"
             >
-              <strong style="font-size: 12.5px; min-width: 82px;">{{ vg.name }}:</strong>
-              <div class="chips-wrap">
-                <span
-                  v-for="(opt, oIdx) in normalizeGroupOptions(vg.options)"
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                  <strong style="font-size: 13.5px;">{{ vg.name }}</strong>
+                  <span class="badge-count" style="font-size: 11px;">{{ vg.options.length }} child</span>
+                </div>
+                <span v-if="vg.denganSisi" class="vg-sisi-badge">
+                  <span class="material-symbols-rounded" style="font-size: 14px;">layers</span>
+                  <span>Dengan Sisi</span>
+                </span>
+                <span v-else class="status-badge neutral" style="font-size: 10.5px; padding: 1px 7px;">
+                  Tanpa Sisi
+                </span>
+              </div>
+
+              <div class="chips-wrap" style="gap: 8px;">
+                <div
+                  v-for="(opt, oIdx) in vg.options"
                   :key="opt.label + '_' + oIdx"
                   class="detail-variant-option-chip"
+                  style="flex-wrap: wrap; gap: 6px;"
                 >
                   <img
                     v-if="opt.imageUrl"
@@ -345,15 +449,30 @@
                     class="detail-variant-option-thumb"
                     referrerpolicy="no-referrer"
                   />
-                  <span>{{ opt.label }}</span>
-                </span>
+                  <span style="font-weight: 600;">{{ opt.label }}</span>
+                  <template v-if="vg.denganSisi && opt.sisiList && opt.sisiList.length">
+                    <span style="opacity: 0.45;">|</span>
+                    <span
+                      v-for="(sd, sIdx) in opt.sisiList"
+                      :key="sd + '_' + sIdx"
+                      class="vg-sisi-chip shopee-side-chip"
+                      style="font-size: 11px; padding: 1px 7px;"
+                    >
+                      {{ sd }}
+                    </span>
+                  </template>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
+        <div class="form-hint" style="margin-bottom: 8px; font-weight: 600;">
+          Daftar Kombinasi Varian ({{ getNormalizedTemplates(detailProduk).length }} kombinasi):
+        </div>
+
         <div v-if="!getNormalizedTemplates(detailProduk).length" class="form-hint">
-          Produk ini belum memiliki daftar varian / template sisi.
+          Produk ini belum memiliki kombinasi varian terdaftar.
         </div>
 
         <div class="template-builder-list">
@@ -425,7 +544,9 @@
     </div>
   </div>
 
-  <!-- Modal Tarik & Preview Katalog Produk, Galeri Foto & Variasi Persis dari Shopee -->
+  <!-- =====================================================
+       MODAL TARIK & PREVIEW KATALOG SHOPEE (PER-GROUP DENGAN SISI, MAX 1 ON)
+       ===================================================== -->
   <div
     v-if="catalogModalOpen"
     class="modal-overlay"
@@ -438,7 +559,7 @@
         <div>
           <h3 class="modal-title">Tarik &amp; Preview Katalog Produk Shopee</h3>
           <p class="modal-subtitle">
-            Default <strong>Dengan Sisi = OFF</strong>. Foto galeri, foto per variasi, dan model Shopee akan diimpor otomatis.
+            Default semua Nama Variant <strong>Dengan Sisi = OFF</strong>. Aktifkan <strong>Dengan Sisi</strong> pada maksimal 1 Nama Variant per produk bila perlu.
           </p>
         </div>
         <button
@@ -516,7 +637,8 @@
                     Item ID: {{ cItem.itemId }}
                     <template v-if="cItem.itemSku"> &bull; SKU: {{ cItem.itemSku }}</template>
                     &bull; {{ cItem.images.length }} foto galeri
-                    &bull; {{ cItem.models.length }} varian Shopee
+                    &bull; {{ cItem.variantGroups.length }} Nama Variant
+                    &bull; {{ cItem.models.length }} kombinasi Shopee
                   </div>
 
                   <!-- Galeri Mini Strip -->
@@ -533,57 +655,21 @@
                       +{{ cItem.images.length - 6 }}
                     </span>
                   </div>
-
-                  <!-- Group Variasi beserta foto pilihan -->
-                  <div v-if="cItem.variantGroups.length" class="chips-wrap" style="margin-top: 6px;">
-                    <div
-                      v-for="vg in cItem.variantGroups"
-                      :key="vg.name"
-                      class="catalog-vg-line"
-                    >
-                      <span class="variant-group-badge">
-                        <strong>{{ vg.name }}:</strong>
-                      </span>
-                      <span
-                        v-for="(opt, oIdx) in normalizeGroupOptions(vg.options)"
-                        :key="opt.label + '_' + oIdx"
-                        class="detail-variant-option-chip"
-                      >
-                        <img
-                          v-if="opt.imageUrl"
-                          :src="opt.imageUrl"
-                          :alt="opt.label"
-                          class="detail-variant-option-thumb"
-                          referrerpolicy="no-referrer"
-                        />
-                        <span>{{ opt.label }}</span>
-                      </span>
-                    </div>
-                  </div>
                 </div>
               </label>
 
               <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
-                <label
-                  class="toggle-switch-inline"
-                  :class="{ 'is-on': cItem.denganSisi }"
-                  title="Aktifkan jika produk ini memiliki sisi sablon"
+                <span
+                  class="status-badge"
+                  :class="getCatalogActiveSisiGroup(cItem) ? 'done' : 'neutral'"
+                  style="font-size: 11px;"
                 >
-                  <input
-                    v-model="cItem.denganSisi"
-                    type="checkbox"
-                    :disabled="catalogImporting"
-                    style="display: none;"
-                    @change="onCatalogProductToggleSisi(cItem)"
-                  />
-                  <span class="toggle-switch-track">
-                    <span class="toggle-switch-thumb"></span>
-                  </span>
-                  <span class="toggle-switch-label">
-                    Dengan Sisi: {{ cItem.denganSisi ? 'ON' : 'OFF' }}
-                  </span>
-                </label>
-
+                  {{
+                    getCatalogActiveSisiGroup(cItem)
+                      ? 'Sisi Aktif: ' + getCatalogActiveSisiGroup(cItem).name
+                      : 'Tanpa Sisi'
+                  }}
+                </span>
                 <button
                   type="button"
                   class="btn btn-ghost btn-sm"
@@ -591,21 +677,137 @@
                   @click="cItem.showModels = !cItem.showModels"
                 >
                   <span class="material-symbols-rounded" style="font-size: 16px;">
-                    {{ (cItem.denganSisi || cItem.showModels) ? 'expand_less' : 'expand_more' }}
+                    {{ cItem.showModels ? 'expand_less' : 'expand_more' }}
                   </span>
                   <span>
-                    {{ (cItem.denganSisi || cItem.showModels) ? 'Sembunyikan Varian' : 'Lihat ' + cItem.models.length + ' Varian' }}
+                    {{ cItem.showModels ? 'Sembunyikan Kombinasi' : 'Lihat ' + cItem.models.length + ' Kombinasi' }}
                   </span>
                 </button>
               </div>
             </div>
 
-            <!-- Daftar Varian Shopee (tampil otomatis saat Dengan Sisi ON atau saat user klik Lihat Varian) -->
-            <div v-if="cItem.denganSisi || cItem.showModels" class="catalog-variant-mini-list">
+            <!-- Per-Group Variant Tree & Exclusive Dengan Sisi Toggle (Max 1 Group ON) -->
+            <div
+              v-if="cItem.variantGroups.length"
+              style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"
+            >
+              <div
+                v-for="(vg, vgIdx) in cItem.variantGroups"
+                :key="vg.id || vg.name"
+                class="vg-card"
+                :class="{ 'is-sisi-active': vg.denganSisi }"
+                style="padding: 10px 12px;"
+              >
+                <div class="vg-card-header" style="margin-bottom: 6px;">
+                  <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                    <strong style="font-size: 12.5px;">{{ vg.name }}</strong>
+                    <span class="badge-count" style="font-size: 10.5px;">{{ vg.options.length }} child</span>
+                    <span v-if="vg.denganSisi" class="vg-sisi-badge" style="font-size: 10.5px;">
+                      Dengan Sisi
+                    </span>
+                  </div>
+
+                  <label
+                    class="vg-sisi-toggle toggle-switch-inline"
+                    :class="{ 'is-on': vg.denganSisi }"
+                    title="Maksimal 1 Nama Variant per produk yang dapat mengaktifkan Dengan Sisi"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="vg.denganSisi"
+                      :disabled="catalogImporting"
+                      style="display: none;"
+                      @change="onCatalogGroupToggleSisi(cItem, vgIdx, $event.target.checked)"
+                    />
+                    <span class="toggle-switch-track">
+                      <span class="toggle-switch-thumb"></span>
+                    </span>
+                    <span class="toggle-switch-label">
+                      Dengan Sisi: {{ vg.denganSisi ? 'ON' : 'OFF' }}
+                    </span>
+                  </label>
+                </div>
+
+                <!-- Child Chips Preview saat Dengan Sisi = OFF -->
+                <div v-if="!vg.denganSisi" class="chips-wrap">
+                  <span
+                    v-for="(opt, oIdx) in vg.options"
+                    :key="opt.label + '_' + oIdx"
+                    class="detail-variant-option-chip"
+                  >
+                    <img
+                      v-if="opt.imageUrl"
+                      :src="opt.imageUrl"
+                      :alt="opt.label"
+                      class="detail-variant-option-thumb"
+                      referrerpolicy="no-referrer"
+                    />
+                    <span>{{ opt.label }}</span>
+                  </span>
+                </div>
+
+                <!-- Child Variants Sisi Input saat Dengan Sisi = ON -->
+                <div v-else style="display: flex; flex-direction: column; gap: 6px;">
+                  <div class="vg-bulk-sisi-bar" style="padding: 6px 8px;">
+                    <input
+                      v-model="vg.bulkSisiText"
+                      type="text"
+                      class="form-control"
+                      style="flex: 1; font-size: 12px; padding: 4px 8px; min-height: 30px;"
+                      placeholder="Sisi massal (pisah koma), mis: Depan, Belakang"
+                      :disabled="catalogImporting"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      style="white-space: nowrap; font-size: 11px;"
+                      :disabled="catalogImporting || !(vg.bulkSisiText || '').trim()"
+                      @click="applyCatalogBulkSidesToGroup(vg)"
+                    >
+                      Terapkan ke Semua Child
+                    </button>
+                  </div>
+
+                  <div
+                    v-for="(opt, oIdx) in vg.options"
+                    :key="opt.label + '_' + oIdx"
+                    class="catalog-variant-mini-row"
+                    style="grid-template-columns: minmax(140px, 1fr) minmax(200px, 1.6fr);"
+                  >
+                    <div style="display: flex; align-items: center; gap: 7px; min-width: 0;">
+                      <img
+                        v-if="opt.imageUrl"
+                        :src="opt.imageUrl"
+                        :alt="opt.label"
+                        class="produk-thumb-sm"
+                        style="width: 28px; height: 28px;"
+                        referrerpolicy="no-referrer"
+                      />
+                      <span style="font-weight: 600; font-size: 12.5px; word-break: break-word;">
+                        {{ opt.label }}
+                      </span>
+                    </div>
+
+                    <input
+                      v-model="opt.sisiInputText"
+                      type="text"
+                      class="form-control"
+                      style="font-size: 12px; padding: 5px 8px;"
+                      placeholder="Sisi sablon (pisah koma), mis: Logo Atas 1, A5"
+                      :disabled="catalogImporting"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Daftar Kombinasi Shopee (expand opsional) -->
+            <div v-if="cItem.showModels" class="catalog-variant-mini-list" style="margin-top: 8px;">
               <div
                 v-for="md in cItem.models"
                 :key="md.modelId || md.modelName"
                 class="catalog-variant-mini-row"
+                style="grid-template-columns: 1fr auto;"
               >
                 <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
                   <img
@@ -623,9 +825,9 @@
                       <span v-if="md.price > 0">{{ formatRupiah(md.price) }}</span>
                       <span v-if="md.modelSku"> &bull; SKU: {{ md.modelSku }}</span>
                     </div>
-                    <div v-if="md.tierValues && md.tierValues.length" class="chips-wrap" style="margin-top: 3px;">
+                    <div v-if="md.variantAttributes && Object.keys(md.variantAttributes).length" class="chips-wrap" style="margin-top: 3px;">
                       <span
-                        v-for="(val, key) in (md.variantAttributes || {})"
+                        v-for="(val, key) in md.variantAttributes"
                         :key="key"
                         class="variant-group-badge"
                       >
@@ -635,47 +837,8 @@
                   </div>
                 </div>
 
-                <label
-                  v-if="cItem.denganSisi"
-                  class="toggle-switch-inline"
-                  :class="{ 'is-on': md.denganSisi }"
-                >
-                  <input
-                    v-model="md.denganSisi"
-                    type="checkbox"
-                    :disabled="catalogImporting"
-                    style="display: none;"
-                  />
-                  <span class="toggle-switch-track">
-                    <span class="toggle-switch-thumb"></span>
-                  </span>
-                  <span class="toggle-switch-label">{{ md.denganSisi ? 'Pakai Sisi' : 'OFF' }}</span>
-                </label>
-                <span v-else class="form-hint" style="font-size: 11.5px;">Tanpa sisi</span>
-
-                <div v-if="cItem.denganSisi && md.denganSisi" style="display: flex; gap: 6px; align-items: center;">
-                  <input
-                    v-model="md.sisiInputText"
-                    type="text"
-                    class="form-control"
-                    style="font-size: 12px; padding: 5px 8px;"
-                    placeholder="Pisahkan koma, mis: Depan, Belakang"
-                    :disabled="catalogImporting"
-                  />
-                  <button
-                    v-if="cItem.models.length > 1"
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    style="white-space: nowrap; font-size: 11px;"
-                    title="Salin sisi ini ke semua varian aktif produk ini"
-                    :disabled="catalogImporting"
-                    @click="applyCatalogSidesToItem(cItem, md.sisiInputText)"
-                  >
-                    Semua
-                  </button>
-                </div>
-                <div v-else class="form-hint" style="font-size: 11.5px;">
-                  Varian ini disimpan tanpa sisi
+                <div class="form-hint" style="font-size: 11.5px; white-space: nowrap;">
+                  ID: {{ md.modelId || '-' }}
                 </div>
               </div>
             </div>
@@ -728,36 +891,36 @@
 import { ZcpMasterService } from '../services/masterService.js';
 import { ZcpShopeeGatewayService } from '../services/shopeeGatewayService.js';
 
-function normalizeOptionItem(rawOpt) {
-  if (rawOpt && typeof rawOpt === 'object') {
-    return {
-      label: String(rawOpt.label || rawOpt.name || rawOpt.value || '').trim(),
-      imageUrl: String(rawOpt.imageUrl || rawOpt.image || '').trim()
-    };
+function parseCommaList(text) {
+  var parts = String(text || '').split(',');
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var val = parts[i].trim();
+    if (!val) continue;
+    var low = val.toLowerCase();
+    if (!seen[low]) {
+      seen[low] = true;
+      out.push(val);
+    }
   }
-  return {
-    label: String(rawOpt || '').trim(),
-    imageUrl: ''
-  };
+  return out;
 }
 
-function normalizeVariantGroupsForDisplay(rawGroups) {
-  if (!Array.isArray(rawGroups)) return [];
-  return rawGroups
-    .map(function (vg) {
-      var opts = Array.isArray(vg && vg.options)
-        ? vg.options.map(normalizeOptionItem).filter(function (o) {
-            return Boolean(o.label);
-          })
-        : [];
-      return {
-        name: String((vg && (vg.name || vg.namaGroup)) || '').trim(),
-        options: opts
-      };
-    })
-    .filter(function (g) {
-      return Boolean(g.name && g.options.length);
-    });
+function dedupeSides(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < rawList.length; i++) {
+    var val = String(rawList[i] || '').trim();
+    if (!val) continue;
+    var low = val.toLowerCase();
+    if (!seen[low]) {
+      seen[low] = true;
+      out.push(val);
+    }
+  }
+  return out;
 }
 
 function normalizeProductImgUrl(u) {
@@ -770,6 +933,81 @@ function normalizeProductImgUrl(u) {
     return 'https://' + s.slice(7);
   }
   return s;
+}
+
+function normalizeOptionItem(rawOpt) {
+  if (rawOpt && typeof rawOpt === 'object') {
+    var img = '';
+    if (typeof rawOpt.imageUrl === 'string') {
+      img = normalizeProductImgUrl(rawOpt.imageUrl);
+    } else if (rawOpt.image && typeof rawOpt.image.image_url === 'string') {
+      img = normalizeProductImgUrl(rawOpt.image.image_url);
+    } else if (typeof rawOpt.image === 'string') {
+      img = normalizeProductImgUrl(rawOpt.image);
+    }
+    return {
+      label: String(rawOpt.label || rawOpt.option || rawOpt.name || rawOpt.value || '').trim(),
+      imageUrl: img,
+      sisiList: dedupeSides(rawOpt.sisiList)
+    };
+  }
+  return {
+    label: String(rawOpt || '').trim(),
+    imageUrl: '',
+    sisiList: []
+  };
+}
+
+function normalizeVariantGroupsForDisplay(rawGroups) {
+  if (ZcpMasterService && typeof ZcpMasterService.normalizeVariantGroups === 'function') {
+    var normalized = ZcpMasterService.normalizeVariantGroups(rawGroups);
+    if (Array.isArray(normalized)) {
+      return normalized.map(function (g, idx) {
+        return {
+          id: g.id || 'vg_' + (idx + 1),
+          name: g.name,
+          denganSisi: Boolean(g.denganSisi),
+          options: (g.options || []).map(function (o) {
+            return {
+              label: o.label,
+              imageUrl: normalizeProductImgUrl(o.imageUrl),
+              sisiList: g.denganSisi ? dedupeSides(o.sisiList) : []
+            };
+          })
+        };
+      });
+    }
+  }
+  if (!Array.isArray(rawGroups)) return [];
+  var foundActive = false;
+  return rawGroups
+    .map(function (vg, idx) {
+      var activeFlag = Boolean(vg && vg.denganSisi) && !foundActive;
+      var opts = Array.isArray(vg && vg.options)
+        ? vg.options.map(normalizeOptionItem).filter(function (o) {
+            return Boolean(o.label);
+          })
+        : [];
+      var name = String((vg && (vg.name || vg.namaGroup)) || '').trim();
+      if (name && opts.length && activeFlag) {
+        foundActive = true;
+      }
+      return {
+        id: String((vg && vg.id) || '').trim() || 'vg_' + (idx + 1),
+        name: name,
+        denganSisi: activeFlag,
+        options: opts.map(function (o) {
+          return {
+            label: o.label,
+            imageUrl: o.imageUrl,
+            sisiList: activeFlag ? o.sisiList : []
+          };
+        })
+      };
+    })
+    .filter(function (g) {
+      return Boolean(g.name && g.options.length);
+    });
 }
 
 function extractImagesList(item, pesananListFallback, brokenMap) {
@@ -853,6 +1091,17 @@ export default {
       }
     },
     loading: { type: Boolean, default: false },
+    searching: { type: Boolean, default: false },
+    pageInfo: {
+      type: Object,
+      default: function () {
+        return null;
+      }
+    },
+    totalProdukCount: {
+      type: Number,
+      default: null
+    },
     defaultPageSize: {
       type: [Number, String],
       default: 10
@@ -867,12 +1116,17 @@ export default {
     'request-confirm',
     'changed',
     'open-create-produk',
-    'open-edit-produk'
+    'open-edit-produk',
+    'query-produk',
+    'next-page',
+    'prev-page',
+    'change-page-size'
   ],
   data: function () {
     return {
       searchQuery: '',
       kategoriFilter: '',
+      searchDebounceTimer: null,
       currentPage: 1,
       localPageSize: this.defaultPageSize,
       detailModalOpen: false,
@@ -890,19 +1144,65 @@ export default {
       catalogNextOffset: 0
     };
   },
+  beforeUnmount: function () {
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+  },
   watch: {
     defaultPageSize: function (val) {
       this.localPageSize = val;
       this.currentPage = 1;
     },
     searchQuery: function () {
-      this.currentPage = 1;
+      if (!this.isServerPaginated) {
+        this.currentPage = 1;
+      }
     },
     kategoriFilter: function () {
-      this.currentPage = 1;
+      if (!this.isServerPaginated) {
+        this.currentPage = 1;
+      }
     }
   },
   computed: {
+    isServerPaginated: function () {
+      return Boolean(this.pageInfo && typeof this.pageInfo === 'object');
+    },
+    serverPage: function () {
+      return this.isServerPaginated && Number(this.pageInfo.page) > 0
+        ? Number(this.pageInfo.page)
+        : 1;
+    },
+    serverPageSize: function () {
+      return this.isServerPaginated && Number(this.pageInfo.pageSize) > 0
+        ? Number(this.pageInfo.pageSize)
+        : 10;
+    },
+    canGoPrev: function () {
+      if (!this.isServerPaginated) return false;
+      if (typeof this.pageInfo.hasPrev === 'boolean') return this.pageInfo.hasPrev;
+      return this.serverPage > 1;
+    },
+    canGoNext: function () {
+      return Boolean(this.isServerPaginated && this.pageInfo.hasMore);
+    },
+    effectiveServerTotal: function () {
+      if (typeof this.totalProdukCount === 'number') return this.totalProdukCount;
+      if (this.isServerPaginated && typeof this.pageInfo.totalCount === 'number') {
+        return this.pageInfo.totalCount;
+      }
+      return null;
+    },
+    serverRangeStart: function () {
+      if (!this.displayedList.length) return 0;
+      return (this.serverPage - 1) * this.serverPageSize + 1;
+    },
+    serverRangeEnd: function () {
+      if (!this.displayedList.length) return 0;
+      return (this.serverPage - 1) * this.serverPageSize + this.displayedList.length;
+    },
     kategoriFilterOptions: function () {
       var map = {};
       var names = [];
@@ -951,6 +1251,9 @@ export default {
       var start = (this.currentPage - 1) * size;
       return this.filteredList.slice(start, start + size);
     },
+    displayedList: function () {
+      return this.isServerPaginated ? this.produkList : this.paginatedList;
+    },
     detailGalleryImages: function () {
       return extractImagesList(this.detailProduk, this.pesananList, this.brokenImageMap);
     },
@@ -966,6 +1269,83 @@ export default {
     },
     formatRupiah: function (val) {
       return 'Rp ' + Math.round(Number(val) || 0).toLocaleString('id-ID');
+    },
+    getRowNumber: function (index) {
+      if (this.isServerPaginated) {
+        return (this.serverPage - 1) * this.serverPageSize + index + 1;
+      }
+      return (this.localPageSize === 'all' ? 0 : (this.currentPage - 1) * Number(this.localPageSize)) + index + 1;
+    },
+
+    /* ---------- Server-Side Search, Filter & Pagination ---------- */
+    onSearchInput: function () {
+      if (!this.isServerPaginated) return;
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+      }
+      var self = this;
+      this.searchDebounceTimer = setTimeout(function () {
+        self.searchDebounceTimer = null;
+        self.emitServerQueryNow();
+      }, 350);
+    },
+    onKategoriChange: function () {
+      if (!this.isServerPaginated) return;
+      this.emitServerQueryNow();
+    },
+    clearSearch: function () {
+      this.searchQuery = '';
+      if (this.isServerPaginated) {
+        this.emitServerQueryNow();
+      }
+    },
+    resetFilters: function () {
+      this.searchQuery = '';
+      this.kategoriFilter = '';
+      if (this.isServerPaginated) {
+        this.emitServerQueryNow();
+      }
+    },
+    emitServerQueryNow: function () {
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
+      if (!this.isServerPaginated) return;
+      this.$emit('query-produk', {
+        search: (this.searchQuery || '').trim(),
+        kategori: this.kategoriFilter || ''
+      });
+    },
+    onServerPageSizeChange: function (event) {
+      var val = Number(event && event.target ? event.target.value : 10) || 10;
+      this.$emit('change-page-size', val);
+    },
+
+    /* ---------- Variant Tree & Image Helpers ---------- */
+    getNormalizedVariantGroups: function (item) {
+      return normalizeVariantGroupsForDisplay(item && item.variantGroups);
+    },
+    getActiveSisiGroup: function (item) {
+      var groups = this.getNormalizedVariantGroups(item);
+      for (var i = 0; i < groups.length; i++) {
+        if (groups[i].denganSisi) return groups[i];
+      }
+      return null;
+    },
+    hasActiveSisi: function (item) {
+      var active = this.getActiveSisiGroup(item);
+      if (active) return true;
+      var groups = this.getNormalizedVariantGroups(item);
+      if (groups.length > 0) return false;
+      return Boolean(item && item.denganSisi !== false);
+    },
+    getProductSisiStatusLabel: function (item) {
+      var active = this.getActiveSisiGroup(item);
+      if (active) return 'Sisi Aktif: ' + active.name;
+      var groups = this.getNormalizedVariantGroups(item);
+      if (groups.length > 0) return 'Tanpa Sisi';
+      return item && item.denganSisi !== false ? 'Dengan Sisi' : 'Tanpa Sisi';
     },
     normalizeGroupOptions: function (rawOptions) {
       if (!Array.isArray(rawOptions)) return [];
@@ -996,12 +1376,17 @@ export default {
     },
     resolveTemplateImage: function (produk, tpl) {
       if (tpl && tpl.imageUrl) return normalizeProductImgUrl(tpl.imageUrl);
-      if (produk && Array.isArray(produk.variantGroups) && produk.variantGroups[0] && tpl) {
-        var opts = this.normalizeGroupOptions(produk.variantGroups[0].options);
-        var tier0 = Array.isArray(tpl.tierValues) ? tpl.tierValues[0] : '';
-        if (tier0) {
-          var matched = opts.find(function (o) {
-            return o.label.toLowerCase() === String(tier0).toLowerCase();
+      var groups = this.getNormalizedVariantGroups(produk);
+      if (groups.length && tpl) {
+        for (var gi = 0; gi < groups.length; gi++) {
+          var grp = groups[gi];
+          var val =
+            (tpl.variantAttributes && tpl.variantAttributes[grp.name]) ||
+            (Array.isArray(tpl.tierValues) && tpl.tierValues[gi]) ||
+            '';
+          if (!val) continue;
+          var matched = grp.options.find(function (o) {
+            return o.label.toLowerCase() === String(val).toLowerCase();
           });
           if (matched && matched.imageUrl) return normalizeProductImgUrl(matched.imageUrl);
         }
@@ -1054,7 +1439,7 @@ export default {
         message:
           'Hapus produk "' +
           item.namaProduk +
-          '" beserta seluruh varian dan template sisinya? Pesanan lama yang sudah tersimpan tetap aman.',
+          '" beserta seluruh Nama Variant, Child Variants, dan kombinasi sisinya? Pesanan lama yang sudah tersimpan tetap aman.',
         confirmText: 'Hapus Produk',
         variant: 'danger',
         onConfirm: async function () {
@@ -1169,7 +1554,49 @@ export default {
       }
     },
 
-    /* ---------- Tarik & Preview Katalog Shopee (Modal) ---------- */
+    /* ---------- Tarik & Preview Katalog Shopee (Per-Group Dengan Sisi, Max 1 ON) ---------- */
+    getCatalogActiveSisiGroup: function (cItem) {
+      if (!cItem || !Array.isArray(cItem.variantGroups)) return null;
+      for (var i = 0; i < cItem.variantGroups.length; i++) {
+        if (cItem.variantGroups[i].denganSisi) return cItem.variantGroups[i];
+      }
+      return null;
+    },
+    onCatalogGroupToggleSisi: function (cItem, vgIdx, isChecked) {
+      if (!cItem || !Array.isArray(cItem.variantGroups)) return;
+      var target = cItem.variantGroups[vgIdx];
+      if (!target) return;
+      if (isChecked) {
+        var prevActive = null;
+        cItem.variantGroups.forEach(function (g, idx) {
+          if (idx !== vgIdx && g.denganSisi) {
+            prevActive = g;
+            g.denganSisi = false;
+          }
+        });
+        target.denganSisi = true;
+        if (prevActive) {
+          this.$emit('notify', {
+            type: 'info',
+            message:
+              'Hanya 1 Nama Variant yang boleh mengaktifkan Dengan Sisi — dipindahkan ke ' +
+              target.name +
+              '.'
+          });
+        }
+      } else {
+        target.denganSisi = false;
+      }
+    },
+    applyCatalogBulkSidesToGroup: function (vg) {
+      if (!vg || !vg.denganSisi) return;
+      var raw = (vg.bulkSisiText || '').trim();
+      if (!raw) return;
+      (vg.options || []).forEach(function (opt) {
+        opt.sisiInputText = raw;
+      });
+      vg.bulkSisiText = '';
+    },
     openCatalogModal: function () {
       this.catalogModalOpen = true;
       this.catalogError = '';
@@ -1198,39 +1625,42 @@ export default {
               (p.namaProduk || '').trim().toLowerCase() === (it.itemName || '').trim().toLowerCase()
             );
           });
+          var existingGroups = existingProd ? self.getNormalizedVariantGroups(existingProd) : [];
 
-          var normGroups = normalizeVariantGroupsForDisplay(it.variantGroups);
-          var tier1PhotoMap = {};
-          if (normGroups[0]) {
-            normGroups[0].options.forEach(function (opt) {
-              if (opt.label && opt.imageUrl) {
-                tier1PhotoMap[opt.label.toLowerCase()] = opt.imageUrl;
-              }
-            });
-          }
-
+          var rawNormGroups = normalizeVariantGroupsForDisplay(it.variantGroups);
           var gallery = extractImagesList(it);
           var models = Array.isArray(it.models) && it.models.length
             ? it.models.map(function (md) {
                 var tv = Array.isArray(md.tierValues) ? md.tierValues : [];
-                var mdImg =
-                  String(md.imageUrl || '').trim() ||
-                  (tv[0] && tier1PhotoMap[String(tv[0]).toLowerCase()]) ||
-                  '';
+                var mdImg = String(md.imageUrl || '').trim();
+                if (!mdImg && rawNormGroups.length) {
+                  for (var gi = 0; gi < rawNormGroups.length; gi++) {
+                    var val =
+                      (md.variantAttributes && md.variantAttributes[rawNormGroups[gi].name]) ||
+                      tv[gi] ||
+                      '';
+                    if (!val) continue;
+                    var mo = rawNormGroups[gi].options.find(function (o) {
+                      return o.label.toLowerCase() === String(val).toLowerCase();
+                    });
+                    if (mo && mo.imageUrl) {
+                      mdImg = mo.imageUrl;
+                      break;
+                    }
+                  }
+                }
                 return {
                   modelId: String(md.modelId || ''),
                   modelName: String(md.modelName || 'Standar'),
                   modelSku: String(md.modelSku || ''),
-                  imageUrl: mdImg,
+                  imageUrl: normalizeProductImgUrl(mdImg),
                   price: Number(md.price) > 0 ? Math.round(Number(md.price)) : 0,
                   stock: Number(md.stock) > 0 ? Math.round(Number(md.stock)) : 0,
                   tierValues: tv,
                   variantAttributes:
                     md.variantAttributes && typeof md.variantAttributes === 'object'
                       ? md.variantAttributes
-                      : {},
-                  denganSisi: false,
-                  sisiInputText: 'Depan, Belakang'
+                      : {}
                 };
               })
             : [
@@ -1241,25 +1671,79 @@ export default {
                   imageUrl: gallery[0] || '',
                   price: Number(it.price) > 0 ? Math.round(Number(it.price)) : 0,
                   stock: Number(it.stock) > 0 ? Math.round(Number(it.stock)) : 0,
-                  tierValues: [],
-                  variantAttributes: {},
-                  denganSisi: false,
-                  sisiInputText: 'Depan, Belakang'
+                  tierValues: ['Standar'],
+                  variantAttributes: { Varian: 'Standar' }
                 }
               ];
+
+          // Ensure every Shopee catalog item has Nama Variant -> Child Variants
+          if (!rawNormGroups.length) {
+            rawNormGroups = [
+              {
+                id: 'vg_1',
+                name: 'Varian',
+                denganSisi: false,
+                options: models.map(function (md) {
+                  return {
+                    label: md.modelName,
+                    imageUrl: md.imageUrl || '',
+                    sisiList: []
+                  };
+                })
+              }
+            ];
+            models.forEach(function (md) {
+              if (!md.tierValues.length) md.tierValues = [md.modelName];
+              if (!Object.keys(md.variantAttributes).length) {
+                md.variantAttributes = { Varian: md.modelName };
+              }
+            });
+          }
+
+          // Hydrate preview groups (default OFF, or preserve existingProd active group if matched!)
+          var foundExistingSisi = false;
+          var previewGroups = rawNormGroups.map(function (vg, gIdx) {
+            var matchedExistingGrp = existingGroups.find(function (eg) {
+              return eg.name.toLowerCase() === vg.name.toLowerCase();
+            });
+            var groupDenganSisi = Boolean(matchedExistingGrp && matchedExistingGrp.denganSisi) && !foundExistingSisi;
+            if (groupDenganSisi) foundExistingSisi = true;
+
+            return {
+              id: vg.id || 'vg_' + (gIdx + 1),
+              name: vg.name,
+              denganSisi: groupDenganSisi,
+              bulkSisiText: '',
+              options: vg.options.map(function (o) {
+                var matchedExistingOpt = matchedExistingGrp
+                  ? matchedExistingGrp.options.find(function (eo) {
+                      return eo.label.toLowerCase() === o.label.toLowerCase();
+                    })
+                  : null;
+                var existingSides =
+                  groupDenganSisi && matchedExistingOpt && Array.isArray(matchedExistingOpt.sisiList)
+                    ? matchedExistingOpt.sisiList
+                    : [];
+                return {
+                  label: o.label,
+                  imageUrl: o.imageUrl || (matchedExistingOpt && matchedExistingOpt.imageUrl) || '',
+                  sisiInputText: existingSides.join(', ')
+                };
+              })
+            };
+          });
 
           return {
             itemId: String(it.itemId || ''),
             itemName: String(it.itemName || ''),
             itemSku: String(it.itemSku || ''),
-            imageUrl: gallery[0] || String(it.imageUrl || ''),
+            imageUrl: gallery[0] || normalizeProductImgUrl(it.imageUrl || ''),
             images: gallery,
-            variantGroups: normGroups,
+            variantGroups: previewGroups,
             models: models,
             alreadyInMaster: Boolean(existingProd),
             existingProdId: existingProd ? existingProd.id : '',
             selected: !existingProd,
-            denganSisi: false,
             showModels: false
           };
         });
@@ -1274,24 +1758,6 @@ export default {
         this.catalogLoading = false;
       }
     },
-    onCatalogProductToggleSisi: function (cItem) {
-      if (!cItem) return;
-      var flag = Boolean(cItem.denganSisi);
-      if (flag) {
-        cItem.showModels = true;
-      }
-      (cItem.models || []).forEach(function (md) {
-        md.denganSisi = flag;
-      });
-    },
-    applyCatalogSidesToItem: function (cItem, rawText) {
-      if (!cItem) return;
-      (cItem.models || []).forEach(function (md) {
-        if (md.denganSisi) {
-          md.sisiInputText = rawText;
-        }
-      });
-    },
     importSelectedCatalog: async function () {
       if (this.catalogImporting) return;
       var targets = this.catalogItems.filter(function (c) {
@@ -1300,27 +1766,24 @@ export default {
       if (!targets.length) return;
 
       this.catalogError = '';
+      // Validate per-group denganSisi (max 1 ON) & child sides
       for (var i = 0; i < targets.length; i++) {
         var tItem = targets[i];
-        if (tItem.denganSisi) {
-          for (var m = 0; m < tItem.models.length; m++) {
-            var md = tItem.models[m];
-            if (md.denganSisi) {
-              var sides = (md.sisiInputText || '')
-                .split(',')
-                .map(function (s) {
-                  return s.trim();
-                })
-                .filter(Boolean);
-              if (!sides.length) {
-                this.catalogError =
-                  'Produk "' +
-                  tItem.itemName +
-                  '" varian "' +
-                  md.modelName +
-                  '" wajib memiliki minimal 1 sisi (atau matikan toggle sisinya).';
-                return;
-              }
+        var activeGrp = this.getCatalogActiveSisiGroup(tItem);
+        if (activeGrp) {
+          for (var oi = 0; oi < activeGrp.options.length; oi++) {
+            var opt = activeGrp.options[oi];
+            var sides = parseCommaList(opt.sisiInputText);
+            if (!sides.length) {
+              this.catalogError =
+                'Produk "' +
+                tItem.itemName +
+                '" (' +
+                activeGrp.name +
+                ' → ' +
+                opt.label +
+                ') wajib memiliki minimal 1 sisi sablon (atau matikan toggle Dengan Sisi grup tersebut).';
+              return;
             }
           }
         }
@@ -1332,21 +1795,50 @@ export default {
       try {
         for (var j = 0; j < targets.length; j++) {
           var item = targets[j];
+          var foundSisi = false;
+          var cleanGroups = (item.variantGroups || []).map(function (vg, gIdx) {
+            var isSisi = Boolean(vg.denganSisi) && !foundSisi;
+            if (isSisi) foundSisi = true;
+            return {
+              id: vg.id || 'vg_' + (gIdx + 1),
+              name: vg.name,
+              denganSisi: isSisi,
+              options: (vg.options || []).map(function (opt) {
+                return {
+                  label: opt.label,
+                  imageUrl: opt.imageUrl || '',
+                  sisiList: isSisi ? parseCommaList(opt.sisiInputText) : []
+                };
+              })
+            };
+          });
+
+          var activeGroupIdx = cleanGroups.findIndex(function (g) {
+            return g.denganSisi;
+          });
+          var activeGroup = activeGroupIdx !== -1 ? cleanGroups[activeGroupIdx] : null;
+          var prodDenganSisi = Boolean(activeGroup);
+
           var builtTpls = item.models.map(function (md, idx) {
-            var useSide = Boolean(item.denganSisi && md.denganSisi);
-            var sideList = useSide
-              ? (md.sisiInputText || '')
-                  .split(',')
-                  .map(function (s) {
-                    return s.trim();
-                  })
-                  .filter(Boolean)
-              : [];
+            var inheritedSides = [];
+            if (activeGroup) {
+              var val =
+                (md.variantAttributes && md.variantAttributes[activeGroup.name]) ||
+                (Array.isArray(md.tierValues) && md.tierValues[activeGroupIdx]) ||
+                md.modelName ||
+                '';
+              var matchedOpt = activeGroup.options.find(function (o) {
+                return o.label.toLowerCase() === String(val || '').trim().toLowerCase();
+              });
+              if (matchedOpt) {
+                inheritedSides = matchedOpt.sisiList.slice();
+              }
+            }
             return {
               id: 'tpl_sp_' + Date.now() + '_' + j + '_' + idx,
               namaTemplate: md.modelName || 'Standar',
-              denganSisi: useSide,
-              sisiList: sideList,
+              denganSisi: Boolean(prodDenganSisi && inheritedSides.length > 0),
+              sisiList: inheritedSides,
               imageUrl: md.imageUrl || '',
               variantAttributes: md.variantAttributes || {},
               tierValues: Array.isArray(md.tierValues) ? md.tierValues : [],
@@ -1411,6 +1903,8 @@ export default {
                   imageUrl: cur.imageUrl || bt.imageUrl || '',
                   price: bt.price || cur.price || 0,
                   stock: bt.stock || cur.stock || 0,
+                  denganSisi: prodDenganSisi ? bt.denganSisi : cur.denganSisi,
+                  sisiList: prodDenganSisi ? bt.sisiList : cur.sisiList,
                   variantAttributes:
                     Object.keys(cur.variantAttributes || {}).length > 0
                       ? cur.variantAttributes
@@ -1424,20 +1918,21 @@ export default {
               }
             });
 
+            var finalVariantGroups = cleanGroups.length
+              ? cleanGroups
+              : this.getNormalizedVariantGroups(existingProd);
+            var finalDenganSisi = finalVariantGroups.some(function (g) {
+              return g.denganSisi;
+            });
+
             await ZcpMasterService.updateProduk(existingProd.id, {
               namaProduk: existingProd.namaProduk,
               kategoriId: existingProd.kategoriId || '',
               namaKategori: existingProd.namaKategori || '',
               imageUrl: existingProd.imageUrl || item.imageUrl || mergedImages[0] || '',
               images: mergedImages,
-              denganSisi:
-                typeof existingProd.denganSisi === 'boolean'
-                  ? existingProd.denganSisi || item.denganSisi
-                  : item.denganSisi,
-              variantGroups:
-                Array.isArray(existingProd.variantGroups) && existingProd.variantGroups.length
-                  ? existingProd.variantGroups
-                  : item.variantGroups,
+              denganSisi: finalDenganSisi,
+              variantGroups: finalVariantGroups,
               hppDefault: Number(existingProd.hppDefault) || 0,
               shopeeItemIds: mergedIds,
               shopeeKeywords: existingProd.shopeeKeywords || [],
@@ -1452,8 +1947,8 @@ export default {
               namaKategori: '',
               imageUrl: item.imageUrl || '',
               images: item.images || [],
-              denganSisi: Boolean(item.denganSisi),
-              variantGroups: item.variantGroups || [],
+              denganSisi: prodDenganSisi,
+              variantGroups: cleanGroups,
               hppDefault: 0,
               shopeeItemIds: item.itemId ? [item.itemId] : [],
               shopeeKeywords: [],
